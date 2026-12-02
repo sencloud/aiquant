@@ -65,19 +65,19 @@ class _XiaiAppState extends State<XiaiApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: '嘻，AI',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.build(),
-      themeMode: ThemeMode.light,
-      home: MultiProvider(
-        providers: [
-          ChangeNotifierProvider<AuthState>.value(value: _auth),
-          ChangeNotifierProvider<BillingState>.value(value: _billing),
-          ChangeNotifierProvider<ChatState>.value(value: _chat),
-          ChangeNotifierProvider<PortfolioState>.value(value: _portfolio),
-        ],
-        child: const _XiaiRoot(),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AuthState>.value(value: _auth),
+        ChangeNotifierProvider<BillingState>.value(value: _billing),
+        ChangeNotifierProvider<ChatState>.value(value: _chat),
+        ChangeNotifierProvider<PortfolioState>.value(value: _portfolio),
+      ],
+      child: MaterialApp(
+        title: '嘻，AI',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.build(),
+        themeMode: ThemeMode.light,
+        home: const _XiaiRoot(),
       ),
     );
   }

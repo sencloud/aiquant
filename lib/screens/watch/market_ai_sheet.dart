@@ -3,13 +3,11 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
-import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
 import '../../models/market_period.dart';
 import '../../services/ai_chat_service.dart';
 import '../../services/market_ai_context.dart';
-import '../../state/auth_state.dart';
 import '../auth/login_screen.dart';
 import 'market_theme.dart';
 import 'widgets/ai_mascot_button.dart';
@@ -236,10 +234,7 @@ class _MarketAiSheetState extends State<MarketAiSheet> {
   Future<void> _openLogin() async {
     await Navigator.of(context, rootNavigator: true).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => ChangeNotifierProvider<AuthState>(
-          create: (_) => AuthState()..bootstrap(),
-          child: const LoginScreen(modal: true),
-        ),
+        builder: (_) => const LoginScreen(modal: true),
       ),
     );
     if (!mounted) return;

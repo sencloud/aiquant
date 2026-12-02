@@ -39,14 +39,14 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.build(),
-        home: MultiProvider(
-          providers: [
-            ChangeNotifierProvider<AuthState>(create: (_) => AuthState()),
-            ChangeNotifierProvider<BillingState>(create: (_) => BillingState()),
-          ],
-          child: XiaiShell(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthState>(create: (_) => AuthState()),
+          ChangeNotifierProvider<BillingState>(create: (_) => BillingState()),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.build(),
+          home: XiaiShell(
             chatPageBuilder: (_) => const Scaffold(
               body: Center(child: Text('对话测试页')),
             ),
@@ -180,6 +180,29 @@ void main() {
 
     expect(find.text('请输入邮箱地址'), findsOneWidget);
     expect(find.text('获取验证码'), findsOneWidget);
+  });
+
+  testWidgets('根导航路由可以读取共享登录状态', (tester) async {
+    await pumpShell(tester);
+
+    final navigator = Navigator.of(tester.element(find.byType(XiaiShell)));
+    final routeFuture = navigator.push<void>(
+      MaterialPageRoute<void>(
+        builder: (context) {
+          final auth = context.read<AuthState>();
+          return Scaffold(
+            body: Text(auth.isAuthenticated ? '已登录' : '未登录'),
+          );
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('未登录'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    await routeFuture;
   });
 
   testWidgets('我的页可以进入看盘与交易记录', (tester) async {
