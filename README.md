@@ -1,13 +1,21 @@
 # 嘻，AI
 
-用成交记录截图复盘你的交易。上传一张券商 App 的成交记录截图，核对买卖、
-数量、价格和手续费后，应用会按先进先出还原已平仓交易，告诉你实际呈现出的
-交易逻辑、问题和改进措施。
+练盘感，复盘成交。
 
-一级页面只有两个：**嘻，AI** 和 **我的**。
+**盘感**：价格行为学的动态练习场。24 关真实历史日线（标的与日期已隐藏），
+每关 15 个关键位置，逐根推进、在「做多 / 观望 / 做空」里表态，和同一套规则的
+AI 对手比 R 的总账。
+
+**复盘**：上传一张券商 App 的成交记录截图，核对买卖、数量、价格和手续费后，
+应用会按先进先出还原已平仓交易，告诉你实际呈现出的交易逻辑、问题和改进措施。
+
+一级页面有三个：**盘感**、**对话** 和 **我的**。
 
 ## 手机端
 
+- 首页一关 5 分钟：推进一根 → 三选一 → 揭晓 R 与 AI 的选择 → 结算与逐题复盘；
+- 盘感进度（通关、最高分、胜负、连胜）只存本机，关卡数据离线随包；
+- 复盘入口收进“我的 → 交易记录”，右上角「新增」进导入流程；
 - 从相册多选成交记录截图（可一次选多张，自动合并相邻页重叠成交）；
 - 识别成交行并逐行核对，可修改、删除或撤销删除；
 - 输出已实现盈亏、胜率、盈亏比、持有时间、连续盈亏、手续费与集中度；
@@ -43,13 +51,25 @@
 ```powershell
 flutter pub get
 flutter analyze
-flutter test --no-pub test/trade_review_engine_test.dart test/trade_review_report_test.dart test/xiai_shell_test.dart
+flutter test --no-pub test/price_action_test.dart test/trade_review_engine_test.dart test/trade_review_report_test.dart test/xiai_shell_test.dart
+```
+
+盘感关卡数据由脚本生成（需要 `.env` 里的 `TUSHARE_TOKEN`）：
+
+```powershell
+python tools/price_action/build_levels.py
 ```
 
 主要入口：
 
-- `lib/screens/shell/xiai_shell.dart`：双页签外壳；
-- `lib/screens/trade_review/trade_review_home.dart`：截图上传与最近复盘；
+- `lib/screens/shell/xiai_shell.dart`：三页签外壳；
+- `lib/screens/price_action/pa_home_screen.dart`：盘感首页（关卡主卡 / 战绩 / 全部关卡）；
+- `lib/screens/price_action/pa_session_screen.dart`：一关的逐根推演与三选一；
+- `lib/screens/price_action/pa_result_screen.dart`：结算与逐题复盘；
+- `lib/screens/price_action/widgets/pa_chart.dart`：自绘脱敏 K 线；
+- `lib/services/price_action_repository.dart`：关卡加载与本机进度；
+- `lib/services/price_action_engine.dart`：题目文案、结算文案、结构线；
+- `lib/screens/trade_review/trade_review_history.dart`：交易记录 + 新增；
 - `lib/screens/trade_review/trade_confirm_screen.dart`：成交行核对；
 - `lib/screens/trade_review/trade_report_screen.dart`：复盘报告；
 - `lib/screens/my/my_screen.dart`：微信式“我的”；
@@ -58,6 +78,7 @@ flutter test --no-pub test/trade_review_engine_test.dart test/trade_review_repor
 - `lib/services/trade_screenshot_parser.dart`：手机识图接口；
 
 产品和视觉规则见 [PRODUCT.md](PRODUCT.md) 与 [DESIGN.md](DESIGN.md)。
+盘感的需求与 UI 设计见 [design/price-action](design/price-action)。
 
 ## 发版
 

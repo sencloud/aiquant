@@ -27,7 +27,10 @@ publish_to: 'none'
 #
 # 1.13.0 → 1.14.0：再次收敛为单一行情终端，只保留股票/期货 K 线与关键价位，
 # 启动不再经过登录、开屏或伴侣页。
-version: 1.15.1+1
+#
+# 1.15.1 → 1.16.0：首页从交易复盘工作台改成「盘感」练习，复盘入口整体挪进
+# 「我的 → 交易记录」并新增上传按钮；属于产品级改版，抬一个 minor。
+version: 1.16.0+1
 # 1.7.0 → 1.8.0：对话页对齐微信（无 AI 标、黑色标题、点头像换形象、深色浮层菜单、点屏收键盘），开屏重做。
 
 environment:
@@ -105,6 +108,8 @@ flutter:
     - assets/portraits/
     # 证伪台的数据资产（由 tools/strategy-mvp/build_falsification_data.py 生成）
     - assets/strategy/
+    # 盘感练习的脱敏历史行情（由 tools/price_action/build_levels.py 生成）
+    - assets/price_action/
 
 flutter_launcher_icons:
   image_path: "assets/branding/app_icon.png"

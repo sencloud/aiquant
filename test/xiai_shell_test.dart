@@ -39,6 +39,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
+      // 和应用里一样：Provider 在 MaterialApp 之上，二级路由才读得到状态。
       MultiProvider(
         providers: [
           ChangeNotifierProvider<AuthState>(create: (_) => AuthState()),
@@ -47,6 +48,9 @@ void main() {
         child: MaterialApp(
           theme: AppTheme.build(),
           home: XiaiShell(
+            homePageBuilder: (_) => const Scaffold(
+              body: Center(child: Text('盘感测试页')),
+            ),
             chatPageBuilder: (_) => const Scaffold(
               body: Center(child: Text('对话测试页')),
             ),
@@ -61,16 +65,16 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('保留嘻，AI、对话与我的三个页签', (tester) async {
+  testWidgets('保留盘感、对话与我的三个页签', (tester) async {
     await pumpShell(tester);
 
-    expect(find.text('嘻，AI'), findsWidgets);
+    expect(find.text('盘感'), findsOneWidget);
+    expect(find.text('盘感测试页'), findsOneWidget);
     expect(find.text('对话'), findsOneWidget);
     expect(find.text('我的'), findsOneWidget);
     expect(find.text('搭子'), findsNothing);
     expect(find.text('云搭子'), findsNothing);
     expect(find.text('我的搭子'), findsNothing);
-    expect(find.text('选择成交截图（可多选）'), findsOneWidget);
 
     await tester.tap(find.text('对话'));
     await tester.pump();
@@ -119,29 +123,22 @@ void main() {
     );
   });
 
-  testWidgets('首页保留下拉白底并展示最近三笔真实成交', (tester) async {
+  testWidgets('交易记录按新到旧列出最新一份复盘，并带新增入口', (tester) async {
     await tester.runAsync(
       () => TradeReviewStore.instance.save(_reportFixture()),
     );
     await pumpShell(tester);
 
-    final top = tester.widget<ColoredBox>(
-      find.byKey(const ValueKey('trade-review-top-white')),
-    );
-    expect(top.color, AppColors.bgSurface);
-    final surface = tester.widget<ColoredBox>(
-      find.byKey(const ValueKey('trade-review-page-surface')),
-    );
-    expect(surface.color, AppColors.bgSurface);
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('交易记录'));
+    await tester.pumpAndSettle();
 
-    expect(find.text('成交切片'), findsOneWidget);
-    expect(find.text('旧标的 · 000001'), findsNothing);
-    expect(find.text('中际旭创 · 300308'), findsOneWidget);
-    expect(find.text('贵州茅台 · 600519'), findsOneWidget);
-    expect(find.text('东方财富 · 300059'), findsOneWidget);
-    expect(find.text('另有 2 笔成交，完整报告里按时间列出'), findsOneWidget);
-    expect(find.text('卖出过早，缺少可验证的退出条件。'), findsOneWidget);
-    expect(find.text('样本里有 2 次同日换股。'), findsWidgets);
+    expect(find.text('强势股加仓有效，但盈利单退出偏早'), findsOneWidget);
+    expect(find.text('新增'), findsOneWidget);
+    expect(find.byKey(const ValueKey('trade-history-add')), findsOneWidget);
+    // 首页原来那块「成交切片」大卡已经搬走，这里只留档案行。
+    expect(find.text('成交切片'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -171,11 +168,15 @@ void main() {
     expect(find.text('获取验证码'), findsOneWidget);
   });
 
-  testWidgets('未登录时可从首页进入邮箱验证码登录', (tester) async {
+  testWidgets('交易记录的「新增」先要求登录，再进导入流程', (tester) async {
     await pumpShell(tester);
 
-    expect(find.byKey(const ValueKey('trade-review-login')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('trade-review-login')));
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('交易记录'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('trade-history-add')));
     await tester.pumpAndSettle();
 
     expect(find.text('请输入邮箱地址'), findsOneWidget);

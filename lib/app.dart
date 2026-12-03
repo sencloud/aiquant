@@ -65,6 +65,9 @@ class _XiaiAppState extends State<XiaiApp> {
 
   @override
   Widget build(BuildContext context) {
+    // Provider 必须在 MaterialApp 之上：交易记录、导入、登录这些页面都是
+    // 二级路由，Navigator 会把它们挂在 MaterialApp 下面，读不到 home 里的
+    // Provider。放在外层，所有路由共享同一份状态。
     return MultiProvider(
       providers: [
         ChangeNotifierProvider<AuthState>.value(value: _auth),

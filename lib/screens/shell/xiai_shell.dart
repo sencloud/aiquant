@@ -6,25 +6,27 @@ import '../../state/chat_state.dart';
 import '../../theme/app_theme.dart';
 import '../assistant/assistant_screen.dart';
 import '../my/my_screen.dart';
-import '../trade_review/trade_review_home.dart';
+import '../price_action/pa_home_screen.dart';
 import '../watch/watch_screen.dart';
 
-/// Three-tab application shell: 嘻，AI / 对话 / 我的.
+/// Three-tab application shell: 盘感 / 对话 / 我的.
 ///
-/// Screenshot review is the primary job. The restored AI conversation and the
-/// account tools remain one tap away. IndexedStack keeps every page warm while
-/// switching tabs.
+/// 第一页是价格行为学的盘感练习场：逐根推演、和 AI 对手同盘竞技。
+/// 交易复盘的入口收进了「我的 → 交易记录」，那一页自己带「新增」按钮，
+/// 不再占用一级页签。IndexedStack keeps every page warm while switching tabs.
 class XiaiShell extends StatefulWidget {
   const XiaiShell({
     super.key,
     this.chatPageBuilder,
     this.watchPageBuilder,
     this.historyPageBuilder,
+    this.homePageBuilder,
   });
 
   final WidgetBuilder? chatPageBuilder;
   final WidgetBuilder? watchPageBuilder;
   final WidgetBuilder? historyPageBuilder;
+  final WidgetBuilder? homePageBuilder;
 
   @override
   State<XiaiShell> createState() => _XiaiShellState();
@@ -50,7 +52,7 @@ class _XiaiShellState extends State<XiaiShell> {
     final watchPageBuilder =
         widget.watchPageBuilder ?? (_) => const WatchScreen();
     final pages = <Widget>[
-      const TradeReviewHomeScreen(),
+      (widget.homePageBuilder ?? (_) => const PaHomeScreen())(context),
       (widget.chatPageBuilder ?? (_) => const AssistantScreen())(context),
       MyScreen(
         watchPageBuilder: watchPageBuilder,
@@ -85,7 +87,7 @@ class _XiaiTabBar extends StatelessWidget {
   final ValueChanged<int> onSelect;
 
   static const _items = <(String, IconData, IconData)>[
-    ('嘻，AI', Icons.auto_awesome_outlined, Icons.auto_awesome_rounded),
+    ('盘感', Icons.insights_outlined, Icons.insights_rounded),
     ('对话', Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded),
     ('我的', Icons.person_outline_rounded, Icons.person_rounded),
   ];

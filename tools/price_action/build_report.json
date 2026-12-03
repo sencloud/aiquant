@@ -1,0 +1,521 @@
+[
+  {
+    "level": "L01",
+    "source": "沪深300",
+    "api": "index_daily",
+    "first": "20190102",
+    "last": "20200228",
+    "ai_r": -5.56,
+    "ai_hit_rate": 0.333,
+    "answers": {
+      "up": 8,
+      "down": 7,
+      "flat": 0
+    },
+    "kinds": {
+      "breakout_up": 5,
+      "exhaust_down": 1,
+      "exhaust_up": 2,
+      "pullback_down": 4,
+      "pullback_up": 2,
+      "range_top": 1
+    }
+  },
+  {
+    "level": "L02",
+    "source": "沪深300",
+    "api": "index_daily",
+    "first": "20200302",
+    "last": "20210422",
+    "ai_r": 0.83,
+    "ai_hit_rate": 0.429,
+    "answers": {
+      "up": 5,
+      "down": 9,
+      "flat": 1
+    },
+    "kinds": {
+      "breakout_up": 5,
+      "pullback_down": 2,
+      "pullback_up": 6,
+      "range_bottom": 1,
+      "range_top": 1
+    }
+  },
+  {
+    "level": "L03",
+    "source": "沪深300",
+    "api": "index_daily",
+    "first": "20210423",
+    "last": "20220621",
+    "ai_r": 5.3,
+    "ai_hit_rate": 0.455,
+    "answers": {
+      "up": 6,
+      "down": 5,
+      "flat": 4
+    },
+    "kinds": {
+      "breakout_down": 2,
+      "breakout_up": 2,
+      "exhaust_down": 1,
+      "pullback_down": 9,
+      "pullback_up": 1
+    }
+  },
+  {
+    "level": "L04",
+    "source": "中证500",
+    "api": "index_daily",
+    "first": "20190102",
+    "last": "20200228",
+    "ai_r": 6.35,
+    "ai_hit_rate": 0.818,
+    "answers": {
+      "up": 5,
+      "down": 6,
+      "flat": 4
+    },
+    "kinds": {
+      "breakout_down": 2,
+      "breakout_up": 2,
+      "exhaust_down": 1,
+      "pullback_down": 4,
+      "pullback_up": 4,
+      "range_top": 2
+    }
+  },
+  {
+    "level": "L05",
+    "source": "中证500",
+    "api": "index_daily",
+    "first": "20200302",
+    "last": "20210422",
+    "ai_r": 3.22,
+    "ai_hit_rate": 0.455,
+    "answers": {
+      "up": 4,
+      "down": 7,
+      "flat": 4
+    },
+    "kinds": {
+      "breakout_up": 2,
+      "exhaust_up": 2,
+      "pullback_down": 5,
+      "pullback_up": 6
+    }
+  },
+  {
+    "level": "L06",
+    "source": "中证500",
+    "api": "index_daily",
+    "first": "20210423",
+    "last": "20220621",
+    "ai_r": -1.41,
+    "ai_hit_rate": 0.5,
+    "answers": {
+      "up": 3,
+      "down": 5,
+      "flat": 7
+    },
+    "kinds": {
+      "breakout_down": 3,
+      "breakout_up": 4,
+      "pullback_down": 5,
+      "pullback_up": 3
+    }
+  },
+  {
+    "level": "L07",
+    "source": "创业板指",
+    "api": "index_daily",
+    "first": "20190102",
+    "last": "20200228",
+    "ai_r": -1.38,
+    "ai_hit_rate": 0.5,
+    "answers": {
+      "up": 6,
+      "down": 6,
+      "flat": 3
+    },
+    "kinds": {
+      "breakout_down": 1,
+      "breakout_up": 5,
+      "exhaust_down": 1,
+      "pullback_down": 2,
+      "pullback_up": 4,
+      "range_top": 2
+    }
+  },
+  {
+    "level": "L08",
+    "source": "创业板指",
+    "api": "index_daily",
+    "first": "20200302",
+    "last": "20210422",
+    "ai_r": 6.92,
+    "ai_hit_rate": 0.667,
+    "answers": {
+      "up": 8,
+      "down": 4,
+      "flat": 3
+    },
+    "kinds": {
+      "breakout_down": 1,
+      "breakout_up": 5,
+      "pullback_down": 3,
+      "pullback_up": 6
+    }
+  },
+  {
+    "level": "L09",
+    "source": "创业板指",
+    "api": "index_daily",
+    "first": "20210423",
+    "last": "20220621",
+    "ai_r": -3.6,
+    "ai_hit_rate": 0.273,
+    "answers": {
+      "up": 5,
+      "down": 6,
+      "flat": 4
+    },
+    "kinds": {
+      "breakout_down": 3,
+      "exhaust_down": 1,
+      "exhaust_up": 1,
+      "pullback_down": 5,
+      "pullback_up": 2,
+      "range_bottom": 2,
+      "range_top": 1
+    }
+  },
+  {
+    "level": "L10",
+    "source": "沪深300ETF",
+    "api": "fund_daily",
+    "first": "20190102",
+    "last": "20200228",
+    "ai_r": -12.86,
+    "ai_hit_rate": 0.167,
+    "answers": {
+      "up": 4,
+      "down": 8,
+      "flat": 3
+    },
+    "kinds": {
+      "breakout_up": 3,
+      "exhaust_down": 1,
+      "exhaust_up": 2,
+      "pullback_down": 1,
+      "pullback_up": 6,
+      "range_bottom": 2
+    }
+  },
+  {
+    "level": "L11",
+    "source": "沪深300ETF",
+    "api": "fund_daily",
+    "first": "20200302",
+    "last": "20210422",
+    "ai_r": 13.95,
+    "ai_hit_rate": 0.692,
+    "answers": {
+      "up": 10,
+      "down": 3,
+      "flat": 2
+    },
+    "kinds": {
+      "breakout_down": 1,
+      "breakout_up": 4,
+      "exhaust_down": 1,
+      "pullback_down": 1,
+      "pullback_up": 7,
+      "range_top": 1
+    }
+  },
+  {
+    "level": "L12",
+    "source": "沪深300ETF",
+    "api": "fund_daily",
+    "first": "20210423",
+    "last": "20220621",
+    "ai_r": 1.85,
+    "ai_hit_rate": 0.417,
+    "answers": {
+      "up": 6,
+      "down": 6,
+      "flat": 3
+    },
+    "kinds": {
+      "breakout_down": 4,
+      "exhaust_up": 1,
+      "pullback_down": 7,
+      "pullback_up": 2,
+      "range_bottom": 1
+    }
+  },
+  {
+    "level": "L13",
+    "source": "科创50ETF",
+    "api": "fund_daily",
+    "first": "20201116",
+    "last": "20220106",
+    "ai_r": 7.23,
+    "ai_hit_rate": 0.615,
+    "answers": {
+      "up": 9,
+      "down": 4,
+      "flat": 2
+    },
+    "kinds": {
+      "breakout_down": 2,
+      "breakout_up": 2,
+      "pullback_down": 4,
+      "pullback_up": 5,
+      "range_bottom": 1,
+      "range_top": 1
+    }
+  },
+  {
+    "level": "L14",
+    "source": "科创50ETF",
+    "api": "fund_daily",
+    "first": "20220107",
+    "last": "20230307",
+    "ai_r": 0.27,
+    "ai_hit_rate": 0.364,
+    "answers": {
+      "up": 6,
+      "down": 5,
+      "flat": 4
+    },
+    "kinds": {
+      "breakout_down": 1,
+      "breakout_up": 2,
+      "exhaust_down": 1,
+      "pullback_down": 4,
+      "pullback_up": 4,
+      "range_bottom": 2,
+      "range_top": 1
+    }
+  },
+  {
+    "level": "L15",
+    "source": "科创50ETF",
+    "api": "fund_daily",
+    "first": "20230308",
+    "last": "20240506",
+    "ai_r": -1.4,
+    "ai_hit_rate": 0.455,
+    "answers": {
+      "up": 6,
+      "down": 5,
+      "flat": 4
+    },
+    "kinds": {
+      "breakout_down": 4,
+      "breakout_up": 1,
+      "exhaust_down": 2,
+      "pullback_down": 6,
+      "pullback_up": 2
+    }
+  },
+  {
+    "level": "L16",
+    "source": "贵州茅台",
+    "api": "daily",
+    "first": "20190102",
+    "last": "20200228",
+    "ai_r": 3.92,
+    "ai_hit_rate": 0.714,
+    "answers": {
+      "up": 4,
+      "down": 3,
+      "flat": 8
+    },
+    "kinds": {
+      "breakout_down": 1,
+      "breakout_up": 2,
+      "exhaust_up": 1,
+      "pullback_down": 5,
+      "pullback_up": 4,
+      "range_top": 2
+    }
+  },
+  {
+    "level": "L17",
+    "source": "贵州茅台",
+    "api": "daily",
+    "first": "20200302",
+    "last": "20210422",
+    "ai_r": -6.61,
+    "ai_hit_rate": 0.364,
+    "answers": {
+      "up": 4,
+      "down": 7,
+      "flat": 4
+    },
+    "kinds": {
+      "breakout_down": 1,
+      "breakout_up": 6,
+      "pullback_up": 5,
+      "range_bottom": 1,
+      "range_top": 2
+    }
+  },
+  {
+    "level": "L18",
+    "source": "贵州茅台",
+    "api": "daily",
+    "first": "20210423",
+    "last": "20220621",
+    "ai_r": -2.58,
+    "ai_hit_rate": 0.333,
+    "answers": {
+      "up": 7,
+      "down": 5,
+      "flat": 3
+    },
+    "kinds": {
+      "breakout_down": 4,
+      "breakout_up": 3,
+      "exhaust_down": 2,
+      "pullback_down": 4,
+      "pullback_up": 2
+    }
+  },
+  {
+    "level": "L19",
+    "source": "宁德时代",
+    "api": "daily",
+    "first": "20190102",
+    "last": "20200228",
+    "ai_r": 3.06,
+    "ai_hit_rate": 0.636,
+    "answers": {
+      "up": 8,
+      "down": 3,
+      "flat": 4
+    },
+    "kinds": {
+      "breakout_down": 1,
+      "breakout_up": 3,
+      "exhaust_down": 1,
+      "exhaust_up": 1,
+      "pullback_down": 7,
+      "pullback_up": 2
+    }
+  },
+  {
+    "level": "L20",
+    "source": "宁德时代",
+    "api": "daily",
+    "first": "20200302",
+    "last": "20210422",
+    "ai_r": 0.49,
+    "ai_hit_rate": 0.467,
+    "answers": {
+      "up": 9,
+      "down": 6,
+      "flat": 0
+    },
+    "kinds": {
+      "breakout_down": 1,
+      "breakout_up": 1,
+      "exhaust_up": 2,
+      "pullback_down": 3,
+      "pullback_up": 4,
+      "range_top": 4
+    }
+  },
+  {
+    "level": "L21",
+    "source": "宁德时代",
+    "api": "daily",
+    "first": "20210423",
+    "last": "20220621",
+    "ai_r": 4.85,
+    "ai_hit_rate": 0.357,
+    "answers": {
+      "up": 9,
+      "down": 5,
+      "flat": 1
+    },
+    "kinds": {
+      "breakout_down": 3,
+      "breakout_up": 1,
+      "exhaust_down": 1,
+      "exhaust_up": 2,
+      "pullback_down": 6,
+      "pullback_up": 2
+    }
+  },
+  {
+    "level": "L22",
+    "source": "比亚迪",
+    "api": "daily",
+    "first": "20190102",
+    "last": "20200228",
+    "ai_r": 0.69,
+    "ai_hit_rate": 0.5,
+    "answers": {
+      "up": 4,
+      "down": 8,
+      "flat": 3
+    },
+    "kinds": {
+      "breakout_down": 2,
+      "breakout_up": 2,
+      "exhaust_down": 2,
+      "exhaust_up": 1,
+      "pullback_down": 4,
+      "pullback_up": 4
+    }
+  },
+  {
+    "level": "L23",
+    "source": "比亚迪",
+    "api": "daily",
+    "first": "20200302",
+    "last": "20210422",
+    "ai_r": 8.77,
+    "ai_hit_rate": 0.636,
+    "answers": {
+      "up": 8,
+      "down": 3,
+      "flat": 4
+    },
+    "kinds": {
+      "breakout_down": 2,
+      "breakout_up": 5,
+      "exhaust_up": 1,
+      "pullback_down": 1,
+      "pullback_up": 6
+    }
+  },
+  {
+    "level": "L24",
+    "source": "比亚迪",
+    "api": "daily",
+    "first": "20210423",
+    "last": "20220621",
+    "ai_r": 1.47,
+    "ai_hit_rate": 0.462,
+    "answers": {
+      "up": 8,
+      "down": 5,
+      "flat": 2
+    },
+    "kinds": {
+      "breakout_down": 2,
+      "breakout_up": 2,
+      "exhaust_down": 1,
+      "exhaust_up": 1,
+      "pullback_down": 4,
+      "pullback_up": 2,
+      "range_bottom": 2,
+      "range_top": 1
+    }
+  }
+]
