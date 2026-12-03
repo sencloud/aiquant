@@ -68,7 +68,7 @@ class Strategies {
     name: 'ETF 组合轮动',
     tagline: '双动量打分 · 月度轮动 · 历史 3 年回测 + 当期建议',
     icon: Icons.swap_horiz,
-    color: AppColors.amber,
+    color: AppColors.brand,
     highlights: [
       '候选池：沪深300 / 中证500 / 创业板 / 科创50 / 红利 / 黄金 / 国债',
       '4 周动量 60% + 12 周动量 40% 综合打分',

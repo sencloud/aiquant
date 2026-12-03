@@ -76,9 +76,9 @@ class _MarketDetailScreenState extends State<MarketDetailScreen> {
       body: market == null
           ? Center(
               child: CircularProgressIndicator(
-                  color: AppColors.amber, strokeWidth: 2))
+                  color: AppColors.brand, strokeWidth: 2))
           : RefreshIndicator(
-              color: AppColors.amber,
+              color: AppColors.brand,
               onRefresh: _refresh,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -121,7 +121,7 @@ class _MarketDetailScreenState extends State<MarketDetailScreen> {
                   const SizedBox(height: 16),
                   Text('选项与赔率',
                       style: TextStyle(
-                          color: AppColors.amber,
+                          color: AppColors.brand,
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 1.0)),
@@ -167,7 +167,7 @@ class _MarketDetailScreenState extends State<MarketDetailScreen> {
                     const SizedBox(height: 8),
                     Text('我的下注',
                         style: TextStyle(
-                            color: AppColors.amber,
+                            color: AppColors.brand,
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 1.0)),
@@ -425,7 +425,7 @@ class _BetSheetState extends State<_BetSheet> {
           Text(
             '押「${widget.option.label}」',
             style: TextStyle(
-                color: AppColors.amber,
+                color: AppColors.brand,
                 fontSize: 15,
                 fontWeight: FontWeight.w800),
           ),
@@ -482,7 +482,7 @@ class _BetSheetState extends State<_BetSheet> {
                 Text(
                   '押中预估可得 ${_estimatedReturn.toStringAsFixed(0)} 螺壳',
                   style: TextStyle(
-                      color: AppColors.amber,
+                      color: AppColors.brand,
                       fontSize: 11,
                       fontWeight: FontWeight.w700),
                 ),

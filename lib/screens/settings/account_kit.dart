@@ -207,7 +207,7 @@ class ProfileIndexRow extends StatelessWidget {
                     size: 22,
                     color: danger
                         ? AppColors.danger
-                        : (enabled ? AppColors.amber : AppColors.textTertiary)),
+                        : (enabled ? AppColors.brand : AppColors.textTertiary)),
                 const SizedBox(width: AppSpace.md),
                 Expanded(
                   child: Text(
@@ -342,7 +342,7 @@ class _SkuRow extends StatelessWidget {
                     style: mono(
                         size: 14,
                         color: enabled
-                            ? AppColors.amber
+                            ? AppColors.brand
                             : AppColors.textTertiary)),
             ],
           ),

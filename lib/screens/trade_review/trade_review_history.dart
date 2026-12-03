@@ -100,7 +100,7 @@ class TradeReviewHistoryScreen extends StatelessWidget {
             key: const ValueKey('trade-history-add'),
             onPressed: () => _add(context),
             style: TextButton.styleFrom(
-              foregroundColor: AppColors.amber,
+              foregroundColor: AppColors.brand,
               textStyle: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
@@ -140,7 +140,7 @@ class TradeReviewHistoryScreen extends StatelessWidget {
             );
           }
           return RefreshIndicator(
-            color: AppColors.amber,
+            color: AppColors.brand,
             backgroundColor: AppColors.bgSurface,
             onRefresh: () => _refresh(context),
             child: ListView(
@@ -214,12 +214,12 @@ class _HistoryRow extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: AppColors.accentSoft,
+                  color: AppColors.brandSoft,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 child: Icon(
                   Icons.auto_graph_rounded,
-                  color: AppColors.amber,
+                  color: AppColors.brand,
                   size: 21,
                 ),
               ),

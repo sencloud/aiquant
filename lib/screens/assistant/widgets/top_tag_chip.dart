@@ -32,7 +32,7 @@ class TopTagChip extends StatelessWidget {
     final bg = disabled ? base.withValues(alpha: 0.5) : base;
     final fg = disabled
         ? AppColors.textTertiary
-        : (active ? AppColors.amberDim : AppColors.textPrimary);
+        : (active ? AppColors.brandDeep : AppColors.textPrimary);
 
     return Material(
       color: bg,

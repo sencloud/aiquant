@@ -148,7 +148,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
             ),
             const SizedBox(width: 8),
             Material(
-              color: AppColors.amber,
+              color: AppColors.brand,
               shape: const CircleBorder(),
               child: InkWell(
                 customBorder: const CircleBorder(),
@@ -202,7 +202,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       right: 0,
       child: Center(
         child: Material(
-          color: AppColors.amber,
+          color: AppColors.brand,
           borderRadius: BorderRadius.circular(20),
           elevation: 4,
           child: InkWell(
@@ -360,7 +360,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       height: 14,
                       child: CircularProgressIndicator(
                         strokeWidth: 1.5,
-                        valueColor: AlwaysStoppedAnimation(AppColors.amber),
+                        valueColor: AlwaysStoppedAnimation(AppColors.brand),
                       ),
                     ),
                   ),
@@ -372,7 +372,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.show_chart,
-                              color: AppColors.amber, size: 36),
+                              color: AppColors.brand, size: 36),
                           const SizedBox(height: 8),
                           Text(
                             '等待主持人选股…',
@@ -407,17 +407,17 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
         decoration: BoxDecoration(
           color: selected
-              ? AppColors.amber.withValues(alpha: 0.18)
+              ? AppColors.brand.withValues(alpha: 0.18)
               : AppColors.bgRaised,
           borderRadius: BorderRadius.circular(13),
           border: Border.all(
-            color: selected ? AppColors.amber : AppColors.borderDim,
+            color: selected ? AppColors.brand : AppColors.borderDim,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? AppColors.amber : AppColors.textSecondary,
+            color: selected ? AppColors.brand : AppColors.textSecondary,
             fontSize: 11,
             fontWeight: FontWeight.w700,
           ),
@@ -433,7 +433,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
       child: Row(
         children: [
-          Icon(Icons.candlestick_chart, color: AppColors.amber, size: 16),
+          Icon(Icons.candlestick_chart, color: AppColors.brand, size: 16),
           const SizedBox(width: 6),
           Expanded(
             child: symbols.isEmpty
@@ -660,11 +660,11 @@ class _MessageBubble extends StatelessWidget {
     final bubbleBg = isUser
         ? userColor.withValues(alpha: 0.12)
         : (message.isHost
-            ? AppColors.amber.withValues(alpha: 0.10)
+            ? AppColors.brand.withValues(alpha: 0.10)
             : AppColors.bgRaised);
     final nameColor = isUser
         ? userColor
-        : (message.isHost ? AppColors.amber : AppColors.textPrimary);
+        : (message.isHost ? AppColors.brand : AppColors.textPrimary);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -856,7 +856,7 @@ void _showAiDisclaimer(BuildContext context) {
               alignment: Alignment.centerRight,
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.amber,
+                  backgroundColor: AppColors.brand,
                   foregroundColor: Colors.black,
                 ),
                 onPressed: () => Navigator.of(ctx).pop(),
@@ -907,7 +907,7 @@ final MarkdownStyleSheet _chatMdStyle = MarkdownStyleSheet(
     height: 1.55,
   ),
   strong: TextStyle(
-    color: AppColors.amber,
+    color: AppColors.brand,
     fontWeight: FontWeight.w800,
     fontSize: 13,
   ),
@@ -916,7 +916,7 @@ final MarkdownStyleSheet _chatMdStyle = MarkdownStyleSheet(
     fontStyle: FontStyle.italic,
     fontSize: 13,
   ),
-  listBullet: TextStyle(color: AppColors.amber, fontSize: 13),
+  listBullet: TextStyle(color: AppColors.brand, fontSize: 13),
   blockquote: TextStyle(
     color: AppColors.textSecondary,
     fontSize: 13,
@@ -925,7 +925,7 @@ final MarkdownStyleSheet _chatMdStyle = MarkdownStyleSheet(
   blockquoteDecoration: BoxDecoration(
     color: AppColors.bgSurface,
     border: Border(
-      left: BorderSide(color: AppColors.amber, width: 3),
+      left: BorderSide(color: AppColors.brand, width: 3),
     ),
   ),
   blockquotePadding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
@@ -958,7 +958,7 @@ const _guestPalette = <Color>[
 ];
 
 Color _avatarColorFor(LiveMessage m) {
-  if (m.isHost) return AppColors.amber;
+  if (m.isHost) return AppColors.brand;
   // 用 persona id 字符 sum 模哈希,稳定到颜色
   final id = m.persona;
   var sum = 0;

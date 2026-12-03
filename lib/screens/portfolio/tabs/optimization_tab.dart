@@ -251,7 +251,7 @@ class _WeightCompareCard extends StatelessWidget {
             const SizedBox(height: 6),
             Row(
               children: [
-                _LegendDot(color: AppColors.amber, text: '当前'),
+                _LegendDot(color: AppColors.brand, text: '当前'),
                 const SizedBox(width: 12),
                 const _LegendDot(color: AppColors.info, text: '建议（反向波动）'),
                 const Spacer(),
@@ -355,7 +355,7 @@ class _DualBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        _bar(current, AppColors.amber, '当前 ${current.toStringAsFixed(2)}%'),
+        _bar(current, AppColors.brand, '当前 ${current.toStringAsFixed(2)}%'),
         const SizedBox(height: 3),
         _bar(suggested, AppColors.info, '建议 ${suggested.toStringAsFixed(2)}%'),
       ],
@@ -466,7 +466,7 @@ class _Title extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(text,
       style: TextStyle(
-          color: AppColors.amber,
+          color: AppColors.brand,
           fontSize: 12,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.6));

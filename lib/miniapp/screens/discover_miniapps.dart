@@ -158,7 +158,7 @@ class _SectionHeader extends StatelessWidget {
             key: const Key('miniapp-manage'),
             onTap: onAction,
             child: Text(action!,
-                style: AppType.caption.copyWith(color: AppColors.amber)),
+                style: AppType.caption.copyWith(color: AppColors.brand)),
           ),
       ]),
     );
@@ -233,7 +233,7 @@ class _NewTile extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.add_rounded, color: AppColors.amber, size: 20),
+              Icon(Icons.add_rounded, color: AppColors.brand, size: 20),
               const SizedBox(width: AppSpace.xs),
               Flexible(
                 child: Column(
@@ -242,7 +242,7 @@ class _NewTile extends StatelessWidget {
                   children: [
                     Text('新建',
                         style: AppType.body.copyWith(
-                            color: AppColors.amber, fontWeight: FontWeight.w600)),
+                            color: AppColors.brand, fontWeight: FontWeight.w600)),
                     if (wide)
                       Text('说一句话，做一个自己的小工具',
                           maxLines: 1,

@@ -173,7 +173,7 @@ class StrategyDetailScreen extends StatelessWidget {
         const SizedBox(height: 8),
         Row(
           children: [
-            _legend('策略', AppColors.amber, '${last.equity.toStringAsFixed(2)} 倍'),
+            _legend('策略', AppColors.brand, '${last.equity.toStringAsFixed(2)} 倍'),
             const SizedBox(width: 16),
             _legend('上证50 指数', AppColors.textSecondary,
                 '${last.bench.toStringAsFixed(2)} 倍'),
@@ -458,7 +458,7 @@ class _CurvePainter extends CustomPainter {
     }
 
     drawLine((p) => p.bench, AppColors.textTertiary, 1.2);
-    drawLine((p) => p.equity, AppColors.amber, 1.8);
+    drawLine((p) => p.equity, AppColors.brand, 1.8);
   }
 
   @override

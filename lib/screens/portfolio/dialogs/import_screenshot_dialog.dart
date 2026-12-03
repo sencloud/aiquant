@@ -68,7 +68,7 @@ class _ImportScreenshotDialogState extends State<ImportScreenshotDialog> {
       child: Row(
         children: [
           Icon(Icons.add_photo_alternate_outlined,
-              color: AppColors.amber, size: 18),
+              color: AppColors.brand, size: 18),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -97,7 +97,7 @@ class _ImportScreenshotDialogState extends State<ImportScreenshotDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(color: AppColors.amber),
+              CircularProgressIndicator(color: AppColors.brand),
               const SizedBox(height: 12),
               Text('正在识别截图…',
                   style: TextStyle(
@@ -170,7 +170,7 @@ class _ImportScreenshotDialogState extends State<ImportScreenshotDialog> {
           child: Row(
             children: [
               Icon(Icons.check_circle_outline,
-                  color: AppColors.amber, size: 14),
+                  color: AppColors.brand, size: 14),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -216,7 +216,7 @@ class _ImportScreenshotDialogState extends State<ImportScreenshotDialog> {
                 child: Checkbox(
                   value: row.enabled,
                   onChanged: (v) => setState(() => row.enabled = v ?? true),
-                  activeColor: AppColors.amber,
+                  activeColor: AppColors.brand,
                 ),
               ),
               Expanded(

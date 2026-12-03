@@ -78,13 +78,13 @@ class _ToolCallSummaryState extends State<ToolCallSummary> {
                         height: 13,
                         child: CircularProgressIndicator(
                           strokeWidth: 1.6,
-                          color: AppColors.amber,
+                          color: AppColors.brand,
                         ),
                       )
                     : Icon(
                         Icons.auto_awesome_rounded,
                         size: 14,
-                        color: AppColors.amber,
+                        color: AppColors.brand,
                       ),
                 const SizedBox(width: 6),
                 Text(

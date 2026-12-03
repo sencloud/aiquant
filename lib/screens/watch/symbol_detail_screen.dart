@@ -212,7 +212,7 @@ class _SymbolDetailScreenState extends State<SymbolDetailScreen> {
             child: _loading
                 ? Center(
                     child: CircularProgressIndicator(
-                        color: AppColors.amber, strokeWidth: 2))
+                        color: AppColors.brand, strokeWidth: 2))
                 : _error != null
                     ? _errorView()
                     : CandlestickChart(
@@ -269,16 +269,16 @@ class _SymbolDetailScreenState extends State<SymbolDetailScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: active
-              ? AppColors.amber.withValues(alpha: 0.16)
+              ? AppColors.brand.withValues(alpha: 0.16)
               : AppColors.bgRaised,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-              color: active ? AppColors.amber : AppColors.borderDim),
+              color: active ? AppColors.brand : AppColors.borderDim),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: active ? AppColors.amber : AppColors.textSecondary,
+            color: active ? AppColors.brand : AppColors.textSecondary,
             fontSize: 11,
             fontWeight: FontWeight.w700,
           ),

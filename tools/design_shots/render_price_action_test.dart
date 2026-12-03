@@ -116,7 +116,12 @@ void main() {
           index: i,
         ),
     ];
-    final score = PaSessionScore(level: level, results: results);
+    final score = PaSessionScore(
+      level: level,
+      results: results,
+      myHp: 46,
+      aiHp: 12,
+    );
     await pumpScreen(tester, PaResultScreen(score: score));
     await tester.pump(const Duration(milliseconds: 300));
     await shot(tester, '05-result');

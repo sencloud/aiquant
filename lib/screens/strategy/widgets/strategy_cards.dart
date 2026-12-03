@@ -298,7 +298,7 @@ class ActionCard extends StatelessWidget {
         Icon(
           need ? Icons.swap_horiz : Icons.check_circle_outline,
           size: 20,
-          color: need ? AppColors.amber : AppColors.negative,
+          color: need ? AppColors.brand : AppColors.negative,
         ),
         const SizedBox(width: 8),
         Text(
@@ -328,13 +328,13 @@ class ActionCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: AppColors.amber.withValues(alpha: 0.14),
+          color: AppColors.brand.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.amber.withValues(alpha: 0.6)),
+          border: Border.all(color: AppColors.brand.withValues(alpha: 0.6)),
         ),
         child: Row(
           children: [
-            Icon(Icons.today, size: 15, color: AppColors.amber),
+            Icon(Icons.today, size: 15, color: AppColors.brand),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -595,7 +595,7 @@ class _AskButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.amber.withValues(alpha: 0.12),
+      color: AppColors.brand.withValues(alpha: 0.12),
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
@@ -605,10 +605,10 @@ class _AskButton extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.auto_awesome, size: 14, color: AppColors.amber),
+              Icon(Icons.auto_awesome, size: 14, color: AppColors.brand),
               const SizedBox(width: 6),
               Text(label,
-                  style: TextStyle(color: AppColors.amber, fontSize: 12)),
+                  style: TextStyle(color: AppColors.brand, fontSize: 12)),
             ],
           ),
         ),

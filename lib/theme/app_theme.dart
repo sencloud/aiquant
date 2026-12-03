@@ -1,28 +1,29 @@
 import 'package:flutter/material.dart';
 
-/// 喜爱 · 设计系统「微信式 + 墨金」。
+/// 喜爱 · 设计系统「微信式 + 喜blue」。
 ///
-/// 2026-10 这次重构把视觉世界整体换成微信那一套：灰底白列表、行式导航、
-/// 居中标题、一条发丝线收边；**主色仍是喜爱自己的墨金**，只出现在
-/// 「选中 / 主动作 / 自己说的话」上。
+/// 骨架仍是微信那一套：灰底白列表、行式导航、居中标题、一条发丝线收边；
+/// **主色取自 App 图标**：深海军蓝 #0A1938 打底、品牌蓝 #1C49C9 做选中与主动作、
+/// 图标里那道金色轨迹 #E0B25C 只做点缀（段位、胜利、最高分）。
 ///
-/// - 页底：#EDEDED 微信灰。列表是白面浮在灰底上，靠面/底对比分层，不投影。
-/// - 墨：#191919 正文、#7F7F7F 次级、#B2B2B2 弱字。
-/// - 墨金：#9E6322 品牌主色（旧「纸上墨金」那一支），选中态、主按钮、
-///   发送按钮、自己的气泡。
+/// - 页底：#EFF2F7 冷灰，比微信灰更偏蓝一点，和白面拉出层次又不脏。
+/// - 墨：#171A21 正文、#6B7280 次级、#ADB3BF 弱字。
+/// - 品牌蓝：#1C49C9（主按钮、选中页签、发送按钮、自己的气泡）。
+/// - 深海军蓝：#0A1938（盘感对战卡、结算印章的底）。
+/// - 金：#E0B25C（图标里的轨迹色，只给段位 / 胜利 / 最高分这类少量点缀）。
 ///
 /// 主色刻意不取绿：微信绿很好看，但在 A 股产品里绿 = 跌，主色和涨跌语义
-/// 打架的代价远大于审美收益（这条和「纸上墨金」时期一致）。
+/// 打架的代价远大于审美收益。
 /// 涨跌语义色独立：positive 永远是红（涨），negative 永远是深绿（跌），
-/// 数字场景只在 positive / negative 里取色，不要用 amber 表示涨跌。
+/// 数字场景只在 positive / negative 里取色，不要用 brand 表示涨跌。
 ///
 /// 只有浅色一套。深色模式在 App 里没有入口（AppConfig.themeMode 恒为
 /// light），就不再维护第二套取值，免得半残。
 class AppColors {
   // ---- 底与面 ----
 
-  /// 页底：微信灰。
-  static Color bgBase = const Color(0xFFEDEDED);
+  /// 页底：冷灰。
+  static Color bgBase = const Color(0xFFEFF2F7);
 
   /// 面：列表行、分组卡。
   static Color bgSurface = const Color(0xFFFFFFFF);
@@ -31,35 +32,44 @@ class AppColors {
   static Color bgRaised = const Color(0xFFF7F7F7);
 
   /// 按压 / 选中反馈。
-  static Color bgHover = const Color(0xFFE3E3E3);
+  static Color bgHover = const Color(0xFFE2E7F0);
 
   /// 发丝线：分组内分隔、导航栏收边。
-  static Color borderDim = const Color(0xFFE5E5E5);
+  static Color borderDim = const Color(0xFFE4E8F0);
 
   /// 描边：次级按钮、需要看得见的边框。
-  static Color borderMed = const Color(0xFFDCDCDC);
+  static Color borderMed = const Color(0xFFD3DAE6);
 
   // ---- 字 ----
-  static Color textPrimary = const Color(0xFF191919);
-  static Color textSecondary = const Color(0xFF7F7F7F);
-  static Color textTertiary = const Color(0xFFB2B2B2);
+  static Color textPrimary = const Color(0xFF171A21);
+  static Color textSecondary = const Color(0xFF6B7280);
+  static Color textTertiary = const Color(0xFFADB3BF);
 
   // ---- 品牌 ----
 
-  /// 品牌主色：墨金。选中态、主动作、发送按钮、自己的气泡。
-  static Color amber = const Color(0xFF9E6322);
+  /// 品牌蓝：取自 App 图标。选中态、主按钮、发送按钮、自己的气泡。
+  static Color brand = const Color(0xFF1C49C9);
 
-  /// 主色深一档：浅金底上的金字、按下态。
-  static Color amberDim = const Color(0xFF7A4A16);
+  /// 主色深一档：浅蓝底上的蓝字、按下态。
+  static Color brandDeep = const Color(0xFF16399B);
 
-  /// 主色浅底：选中 chip、标签底、浅金背景。
-  static Color accentSoft = const Color(0xFFF1E6D3);
+  /// 深海军蓝：图标底色。盘感对战卡、结算印章用这个底。
+  static Color brandNavy = const Color(0xFF0A1938);
+
+  /// 主色浅底：选中 chip、标签底、浅蓝背景。
+  static Color brandSoft = const Color(0xFFE8EEFB);
 
   /// 主色上的前景色。
   static Color onAccent = const Color(0xFFFFFFFF);
 
-  /// 自己发出去的气泡：主色实心（白字压在上面 5.4:1）。
-  static Color bubbleSelf = const Color(0xFF9E6322);
+  /// 图标里那道金色轨迹：只做点缀（段位、胜利、最高分），不要用来表示涨跌。
+  static Color gold = const Color(0xFFE0B25C);
+
+  /// 金的浅底：段位徽章、胜利印章的背景。
+  static Color goldSoft = const Color(0xFFF8EEDA);
+
+  /// 自己发出去的气泡：主色实心（白字压在上面 5.6:1）。
+  static Color bubbleSelf = const Color(0xFF1C49C9);
 
   /// 别人发来的气泡：白面。
   static Color bubbleOther = const Color(0xFFFFFFFF);
@@ -215,8 +225,8 @@ class AppTheme {
   static ThemeData _light() {
     final base = ThemeData.light(useMaterial3: true);
     final scheme = ColorScheme.light(
-      primary: AppColors.amber,
-      secondary: AppColors.amberDim,
+      primary: AppColors.brand,
+      secondary: AppColors.brandDeep,
       surface: AppColors.bgSurface,
       error: AppColors.danger,
       onPrimary: AppColors.onAccent,
@@ -258,7 +268,7 @@ class AppTheme {
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor: AppColors.bgSurface,
-        selectedItemColor: AppColors.amber,
+        selectedItemColor: AppColors.brand,
         unselectedItemColor: AppColors.textSecondary,
         type: BottomNavigationBarType.fixed,
         showUnselectedLabels: true,
@@ -308,7 +318,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          borderSide: BorderSide(color: AppColors.amber, width: 1.2),
+          borderSide: BorderSide(color: AppColors.brand, width: 1.2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
@@ -317,7 +327,7 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.amber,
+          backgroundColor: AppColors.brand,
           foregroundColor: AppColors.onAccent,
           elevation: 0,
           shadowColor: Colors.transparent,
@@ -343,14 +353,14 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.amber,
+          foregroundColor: AppColors.brand,
           textStyle: const TextStyle(
               fontWeight: FontWeight.w500, fontSize: 15, height: 1.2),
         ),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.bgRaised,
-        selectedColor: AppColors.accentSoft,
+        selectedColor: AppColors.brandSoft,
         side: BorderSide(color: AppColors.borderDim),
         labelStyle: AppType.micro,
         shape: const StadiumBorder(),
@@ -387,7 +397,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(AppRadius.md)),
       ),
       progressIndicatorTheme:
-          ProgressIndicatorThemeData(color: AppColors.amber),
+          ProgressIndicatorThemeData(color: AppColors.brand),
       splashColor: AppColors.bgHover,
       highlightColor: AppColors.bgHover,
     );

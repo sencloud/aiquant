@@ -42,7 +42,7 @@ class _ManageScreenState extends State<ManageScreen> {
         key: ValueKey(a.uuid),
         color: AppColors.bgSurface,
         child: ListTile(
-          leading: leading ?? Icon(miniAppIcon(a.icon), color: AppColors.amber),
+          leading: leading ?? Icon(miniAppIcon(a.icon), color: AppColors.brand),
           title: Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: a.summary.isEmpty
               ? null

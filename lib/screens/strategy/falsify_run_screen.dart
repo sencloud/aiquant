@@ -294,8 +294,8 @@ class _RunCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, color) = switch (run.status) {
-      'queued' => ('排队中', AppColors.amber),
-      'running' => ('计算中', AppColors.amber),
+      'queued' => ('排队中', AppColors.brand),
+      'running' => ('计算中', AppColors.brand),
       'done' => ('已出结论', AppColors.info),
       'failed' => ('失败', AppColors.danger),
       'unsupported' => ('已登记', AppColors.textSecondary),

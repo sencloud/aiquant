@@ -164,7 +164,7 @@ class _T extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(text,
       style: TextStyle(
-          color: AppColors.amber,
+          color: AppColors.brand,
           fontSize: 12,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.6));

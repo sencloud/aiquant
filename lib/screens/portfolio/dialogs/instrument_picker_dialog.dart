@@ -157,7 +157,7 @@ class _InstrumentPickerDialogState extends State<InstrumentPickerDialog> {
             Expanded(
               child: Text('添加品种',
                   style: TextStyle(
-                      color: AppColors.amber,
+                      color: AppColors.brand,
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.6)),
@@ -208,7 +208,7 @@ class _InstrumentPickerDialogState extends State<InstrumentPickerDialog> {
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
-              color: selected ? AppColors.amber : Colors.transparent,
+              color: selected ? AppColors.brand : Colors.transparent,
               width: 2,
             ),
           ),
@@ -216,7 +216,7 @@ class _InstrumentPickerDialogState extends State<InstrumentPickerDialog> {
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? AppColors.amber : AppColors.textSecondary,
+            color: selected ? AppColors.brand : AppColors.textSecondary,
             fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
@@ -431,7 +431,7 @@ class _InstrumentPickerDialogState extends State<InstrumentPickerDialog> {
         return CheckboxListTile(
           value: selected,
           dense: true,
-          activeColor: AppColors.amber,
+          activeColor: AppColors.brand,
           checkColor: Colors.black,
           controlAffinity: ListTileControlAffinity.leading,
           title: Row(
@@ -448,7 +448,7 @@ class _InstrumentPickerDialogState extends State<InstrumentPickerDialog> {
               const SizedBox(width: 8),
               Text(ins.tsCode,
                   style: TextStyle(
-                      color: AppColors.amber,
+                      color: AppColors.brand,
                       fontSize: 11,
                       fontFamily: 'monospace')),
             ],

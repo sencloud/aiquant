@@ -96,7 +96,7 @@ class TradeReportScreen extends StatelessWidget {
                 items: report.logic,
                 emptyText: '成交行不足，暂时无法归纳出稳定的交易逻辑。',
                 icon: Icons.route_outlined,
-                tone: AppColors.amber,
+                tone: AppColors.brand,
               ),
             ),
             const SliverToBoxAdapter(
@@ -526,7 +526,7 @@ class _CoverageRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tone = switch (item.status) {
       'ok' => AppColors.positive,
-      'partial' => AppColors.amber,
+      'partial' => AppColors.brand,
       'error' => AppColors.negative,
       _ => AppColors.textTertiary,
     };
@@ -609,7 +609,7 @@ class _Hero extends StatelessWidget {
             children: [
               WkTag(
                 report.brokerHint.isEmpty ? '成交记录' : report.brokerHint,
-                tone: AppColors.amber,
+                tone: AppColors.brand,
                 filled: true,
               ),
               const Spacer(),
@@ -692,7 +692,7 @@ class _WarningBlock extends StatelessWidget {
           Icon(
             Icons.info_outline_rounded,
             size: 19,
-            color: AppColors.amber,
+            color: AppColors.brand,
           ),
           const SizedBox(width: AppSpace.sm),
           Expanded(

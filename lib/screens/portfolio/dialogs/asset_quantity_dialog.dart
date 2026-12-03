@@ -130,7 +130,7 @@ class _AssetQuantityDialogState extends State<AssetQuantityDialog> {
                 alignment: Alignment.centerLeft,
                 child: Text('填写数量与买入均价',
                     style: TextStyle(
-                        color: AppColors.amber,
+                        color: AppColors.brand,
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.6)),
@@ -165,7 +165,7 @@ class _AssetQuantityDialogState extends State<AssetQuantityDialog> {
                               const SizedBox(height: 2),
                               Text(ins.tsCode,
                                   style: TextStyle(
-                                      color: AppColors.amber,
+                                      color: AppColors.brand,
                                       fontSize: 11,
                                       fontFamily: 'monospace')),
                             ],
@@ -267,7 +267,7 @@ class _AssetQuantityDialogState extends State<AssetQuantityDialog> {
             width: 14,
             height: 14,
             child: CircularProgressIndicator(
-                strokeWidth: 2, color: AppColors.amber),
+                strokeWidth: 2, color: AppColors.brand),
           ),
         );
       case _PriceStatus.loaded:

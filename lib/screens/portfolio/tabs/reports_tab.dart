@@ -100,7 +100,7 @@ class _ReportsTabState extends State<ReportsTab> {
             Row(
               children: [
                 Icon(Icons.auto_awesome,
-                    color: AppColors.amber, size: 14),
+                    color: AppColors.brand, size: 14),
                 const SizedBox(width: 6),
                 const Expanded(child: _Title('AI 持仓诊断')),
                 if (_aiGeneratedAt != null && !_aiLoading)
@@ -205,7 +205,7 @@ class _ReportsTabState extends State<ReportsTab> {
           Row(
             children: [
               Icon(Icons.psychology_outlined,
-                  color: AppColors.amber, size: 12),
+                  color: AppColors.brand, size: 12),
               const SizedBox(width: 4),
               Text('推理中…',
                   style: TextStyle(
@@ -243,15 +243,15 @@ class _ReportsTabState extends State<ReportsTab> {
           p: TextStyle(
               color: AppColors.textPrimary, fontSize: 12, height: 1.55),
           h1: TextStyle(
-              color: AppColors.amber,
+              color: AppColors.brand,
               fontWeight: FontWeight.w800,
               fontSize: 16),
           h2: TextStyle(
-              color: AppColors.amber,
+              color: AppColors.brand,
               fontWeight: FontWeight.w800,
               fontSize: 14),
           h3: TextStyle(
-              color: AppColors.amber,
+              color: AppColors.brand,
               fontWeight: FontWeight.w800,
               fontSize: 13),
           listBullet:
@@ -259,7 +259,7 @@ class _ReportsTabState extends State<ReportsTab> {
           strong: TextStyle(
               color: AppColors.textPrimary, fontWeight: FontWeight.w800),
           tableHead: TextStyle(
-              color: AppColors.amber,
+              color: AppColors.brand,
               fontSize: 11,
               fontWeight: FontWeight.w800),
           tableBody: TextStyle(
@@ -267,7 +267,7 @@ class _ReportsTabState extends State<ReportsTab> {
               fontSize: 11,
               fontFamily: 'monospace'),
           code: TextStyle(
-              color: AppColors.amber,
+              color: AppColors.brand,
               backgroundColor: AppColors.bgRaised,
               fontFamily: 'monospace',
               fontSize: 11),
@@ -481,7 +481,7 @@ class _ReportsTabState extends State<ReportsTab> {
                 columnSpacing: 18,
                 horizontalMargin: 4,
                 headingTextStyle: TextStyle(
-                  color: AppColors.amber,
+                  color: AppColors.brand,
                   fontWeight: FontWeight.w800,
                   fontSize: 11,
                 ),
@@ -577,7 +577,7 @@ class _ReportsTabState extends State<ReportsTab> {
                           minHeight: 6,
                           backgroundColor: AppColors.bgBase,
                           valueColor: AlwaysStoppedAnimation(
-                              AppColors.amber),
+                              AppColors.brand),
                         ),
                       ),
                     ),
@@ -968,7 +968,7 @@ class _Title extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(text,
       style: TextStyle(
-          color: AppColors.amber,
+          color: AppColors.brand,
           fontSize: 12,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.6));
@@ -1030,7 +1030,7 @@ class _AiThinkingDotsState extends State<_AiThinkingDots>
                 height: 14,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: AppColors.amber,
+                  color: AppColors.brand,
                 ),
               ),
               const SizedBox(width: 8),

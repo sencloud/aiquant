@@ -180,7 +180,7 @@ class _PerformanceCard extends StatelessWidget {
               children: [
                 Text('组合走势',
                     style: TextStyle(
-                        color: AppColors.amber,
+                        color: AppColors.brand,
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.6)),
@@ -215,9 +215,9 @@ class _PerformanceCard extends StatelessWidget {
         margin: const EdgeInsets.only(left: 4),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
-          color: selected ? AppColors.amber : Colors.transparent,
+          color: selected ? AppColors.brand : Colors.transparent,
           border: Border.all(
-              color: selected ? AppColors.amber : AppColors.borderDim),
+              color: selected ? AppColors.brand : AppColors.borderDim),
           borderRadius: BorderRadius.circular(2),
         ),
         child: Text(

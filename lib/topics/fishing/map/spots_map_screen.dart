@@ -140,7 +140,7 @@ class _SpotsMapScreenState extends State<SpotsMapScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.lock_outline_rounded,
-                        size: 14, color: AppColors.amber),
+                        size: 14, color: AppColors.brand),
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
@@ -224,7 +224,7 @@ class _RoundButton extends StatelessWidget {
       child: IconButton(
         tooltip: tooltip,
         onPressed: onPressed,
-        icon: Icon(icon, color: AppColors.amber),
+        icon: Icon(icon, color: AppColors.brand),
       ),
     );
   }

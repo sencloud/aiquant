@@ -1,521 +1,506 @@
 [
   {
     "level": "L01",
-    "source": "沪深300",
-    "api": "index_daily",
+    "source": "贵州茅台",
+    "industry": "白酒",
     "first": "20190102",
     "last": "20200228",
-    "ai_r": -5.56,
-    "ai_hit_rate": 0.333,
-    "answers": {
-      "up": 8,
-      "down": 7,
-      "flat": 0
-    },
-    "kinds": {
-      "breakout_up": 5,
-      "exhaust_down": 1,
-      "exhaust_up": 2,
-      "pullback_down": 4,
-      "pullback_up": 2,
-      "range_top": 1
+    "ai_r": 3.92,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 2.5,
+      "cpiPrev": 2.3,
+      "pmi": 50.1,
+      "pmiPrev": 50.5,
+      "m2": 8.5,
+      "m2Prev": 8.6,
+      "shibor": 2.767,
+      "shiborPrev": 2.819,
+      "us10y": 2.52,
+      "us10yPrev": 2.39
     }
   },
   {
     "level": "L02",
-    "source": "沪深300",
-    "api": "index_daily",
+    "source": "贵州茅台",
+    "industry": "白酒",
     "first": "20200302",
     "last": "20210422",
-    "ai_r": 0.83,
-    "ai_hit_rate": 0.429,
-    "answers": {
-      "up": 5,
-      "down": 9,
-      "flat": 1
-    },
-    "kinds": {
-      "breakout_up": 5,
-      "pullback_down": 2,
-      "pullback_up": 6,
-      "range_bottom": 1,
-      "range_top": 1
+    "ai_r": -6.61,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 2.5,
+      "cpiPrev": 2.4,
+      "pmi": 50.9,
+      "pmiPrev": 50.6,
+      "m2": 11.1,
+      "m2Prev": 11.1,
+      "shibor": 1.456,
+      "shiborPrev": 1.4,
+      "us10y": 0.66,
+      "us10yPrev": 0.66
     }
   },
   {
     "level": "L03",
-    "source": "沪深300",
-    "api": "index_daily",
+    "source": "贵州茅台",
+    "industry": "白酒",
     "first": "20210423",
     "last": "20220621",
-    "ai_r": 5.3,
-    "ai_hit_rate": 0.455,
-    "answers": {
-      "up": 6,
-      "down": 5,
-      "flat": 4
-    },
-    "kinds": {
-      "breakout_down": 2,
-      "breakout_up": 2,
-      "exhaust_down": 1,
-      "pullback_down": 9,
-      "pullback_up": 1
+    "ai_r": -2.58,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 1.0,
+      "cpiPrev": 1.1,
+      "pmi": 50.4,
+      "pmiPrev": 50.9,
+      "m2": 8.3,
+      "m2Prev": 8.6,
+      "shibor": 2.402,
+      "shiborPrev": 2.405,
+      "us10y": 1.27,
+      "us10yPrev": 1.31
     }
   },
   {
     "level": "L04",
-    "source": "中证500",
-    "api": "index_daily",
+    "source": "宁德时代",
+    "industry": "电气设备",
     "first": "20190102",
     "last": "20200228",
-    "ai_r": 6.35,
-    "ai_hit_rate": 0.818,
-    "answers": {
-      "up": 5,
-      "down": 6,
-      "flat": 4
-    },
-    "kinds": {
-      "breakout_down": 2,
-      "breakout_up": 2,
-      "exhaust_down": 1,
-      "pullback_down": 4,
-      "pullback_up": 4,
-      "range_top": 2
+    "ai_r": 3.06,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 2.5,
+      "cpiPrev": 2.3,
+      "pmi": 50.1,
+      "pmiPrev": 50.5,
+      "m2": 8.5,
+      "m2Prev": 8.6,
+      "shibor": 2.767,
+      "shiborPrev": 2.819,
+      "us10y": 2.52,
+      "us10yPrev": 2.39
     }
   },
   {
     "level": "L05",
-    "source": "中证500",
-    "api": "index_daily",
+    "source": "宁德时代",
+    "industry": "电气设备",
     "first": "20200302",
     "last": "20210422",
-    "ai_r": 3.22,
-    "ai_hit_rate": 0.455,
-    "answers": {
-      "up": 4,
-      "down": 7,
-      "flat": 4
-    },
-    "kinds": {
-      "breakout_up": 2,
-      "exhaust_up": 2,
-      "pullback_down": 5,
-      "pullback_up": 6
+    "ai_r": 0.49,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 2.5,
+      "cpiPrev": 2.4,
+      "pmi": 50.9,
+      "pmiPrev": 50.6,
+      "m2": 11.1,
+      "m2Prev": 11.1,
+      "shibor": 1.536,
+      "shiborPrev": 1.43,
+      "us10y": 0.82,
+      "us10yPrev": 0.7
     }
   },
   {
     "level": "L06",
-    "source": "中证500",
-    "api": "index_daily",
+    "source": "宁德时代",
+    "industry": "电气设备",
     "first": "20210423",
     "last": "20220621",
-    "ai_r": -1.41,
-    "ai_hit_rate": 0.5,
-    "answers": {
-      "up": 3,
-      "down": 5,
-      "flat": 7
-    },
-    "kinds": {
-      "breakout_down": 3,
-      "breakout_up": 4,
-      "pullback_down": 5,
-      "pullback_up": 3
+    "ai_r": 4.85,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 1.0,
+      "cpiPrev": 1.1,
+      "pmi": 50.4,
+      "pmiPrev": 50.9,
+      "m2": 8.3,
+      "m2Prev": 8.6,
+      "shibor": 2.402,
+      "shiborPrev": 2.405,
+      "us10y": 1.27,
+      "us10yPrev": 1.31
     }
   },
   {
     "level": "L07",
-    "source": "创业板指",
-    "api": "index_daily",
+    "source": "比亚迪",
+    "industry": "汽车整车",
     "first": "20190102",
     "last": "20200228",
-    "ai_r": -1.38,
-    "ai_hit_rate": 0.5,
-    "answers": {
-      "up": 6,
-      "down": 6,
-      "flat": 3
-    },
-    "kinds": {
-      "breakout_down": 1,
-      "breakout_up": 5,
-      "exhaust_down": 1,
-      "pullback_down": 2,
-      "pullback_up": 4,
-      "range_top": 2
+    "ai_r": 0.69,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 2.5,
+      "cpiPrev": 2.3,
+      "pmi": 50.1,
+      "pmiPrev": 50.5,
+      "m2": 8.5,
+      "m2Prev": 8.6,
+      "shibor": 2.758,
+      "shiborPrev": 2.807,
+      "us10y": 2.51,
+      "us10yPrev": 2.39
     }
   },
   {
     "level": "L08",
-    "source": "创业板指",
-    "api": "index_daily",
+    "source": "比亚迪",
+    "industry": "汽车整车",
     "first": "20200302",
     "last": "20210422",
-    "ai_r": 6.92,
-    "ai_hit_rate": 0.667,
-    "answers": {
-      "up": 8,
-      "down": 4,
-      "flat": 3
-    },
-    "kinds": {
-      "breakout_down": 1,
-      "breakout_up": 5,
-      "pullback_down": 3,
-      "pullback_up": 6
+    "ai_r": 8.77,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 2.5,
+      "cpiPrev": 2.4,
+      "pmi": 50.9,
+      "pmiPrev": 50.6,
+      "m2": 11.1,
+      "m2Prev": 11.1,
+      "shibor": 1.594,
+      "shiborPrev": 1.453,
+      "us10y": 0.91,
+      "us10yPrev": 0.65
     }
   },
   {
     "level": "L09",
-    "source": "创业板指",
-    "api": "index_daily",
+    "source": "比亚迪",
+    "industry": "汽车整车",
     "first": "20210423",
     "last": "20220621",
-    "ai_r": -3.6,
-    "ai_hit_rate": 0.273,
-    "answers": {
-      "up": 5,
-      "down": 6,
-      "flat": 4
-    },
-    "kinds": {
-      "breakout_down": 3,
-      "exhaust_down": 1,
-      "exhaust_up": 1,
-      "pullback_down": 5,
-      "pullback_up": 2,
-      "range_bottom": 2,
-      "range_top": 1
+    "ai_r": 1.47,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 1.0,
+      "cpiPrev": 1.1,
+      "pmi": 50.4,
+      "pmiPrev": 50.9,
+      "m2": 8.3,
+      "m2Prev": 8.6,
+      "shibor": 2.402,
+      "shiborPrev": 2.405,
+      "us10y": 1.27,
+      "us10yPrev": 1.31
     }
   },
   {
     "level": "L10",
-    "source": "沪深300ETF",
-    "api": "fund_daily",
+    "source": "中国平安",
+    "industry": "保险",
     "first": "20190102",
     "last": "20200228",
-    "ai_r": -12.86,
-    "ai_hit_rate": 0.167,
-    "answers": {
-      "up": 4,
-      "down": 8,
-      "flat": 3
-    },
-    "kinds": {
-      "breakout_up": 3,
-      "exhaust_down": 1,
-      "exhaust_up": 2,
-      "pullback_down": 1,
-      "pullback_up": 6,
-      "range_bottom": 2
+    "ai_r": 15.65,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 2.5,
+      "cpiPrev": 2.3,
+      "pmi": 50.1,
+      "pmiPrev": 50.5,
+      "m2": 8.5,
+      "m2Prev": 8.6,
+      "shibor": 2.767,
+      "shiborPrev": 2.819,
+      "us10y": 2.52,
+      "us10yPrev": 2.39
     }
   },
   {
     "level": "L11",
-    "source": "沪深300ETF",
-    "api": "fund_daily",
+    "source": "中国平安",
+    "industry": "保险",
     "first": "20200302",
     "last": "20210422",
-    "ai_r": 13.95,
-    "ai_hit_rate": 0.692,
-    "answers": {
-      "up": 10,
-      "down": 3,
-      "flat": 2
-    },
-    "kinds": {
-      "breakout_down": 1,
-      "breakout_up": 4,
-      "exhaust_down": 1,
-      "pullback_down": 1,
-      "pullback_up": 7,
-      "range_top": 1
+    "ai_r": 0.54,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 2.5,
+      "cpiPrev": 2.4,
+      "pmi": 50.9,
+      "pmiPrev": 50.6,
+      "m2": 11.1,
+      "m2Prev": 11.1,
+      "shibor": 1.658,
+      "shiborPrev": 1.456,
+      "us10y": 0.88,
+      "us10yPrev": 0.66
     }
   },
   {
     "level": "L12",
-    "source": "沪深300ETF",
-    "api": "fund_daily",
+    "source": "中国平安",
+    "industry": "保险",
     "first": "20210423",
     "last": "20220621",
-    "ai_r": 1.85,
-    "ai_hit_rate": 0.417,
-    "answers": {
-      "up": 6,
-      "down": 6,
-      "flat": 3
-    },
-    "kinds": {
-      "breakout_down": 4,
-      "exhaust_up": 1,
-      "pullback_down": 7,
-      "pullback_up": 2,
-      "range_bottom": 1
+    "ai_r": -1.66,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 1.0,
+      "cpiPrev": 1.1,
+      "pmi": 50.4,
+      "pmiPrev": 50.9,
+      "m2": 8.3,
+      "m2Prev": 8.6,
+      "shibor": 2.402,
+      "shiborPrev": 2.401,
+      "us10y": 1.29,
+      "us10yPrev": 1.19
     }
   },
   {
     "level": "L13",
-    "source": "科创50ETF",
-    "api": "fund_daily",
-    "first": "20201116",
-    "last": "20220106",
-    "ai_r": 7.23,
-    "ai_hit_rate": 0.615,
-    "answers": {
-      "up": 9,
-      "down": 4,
-      "flat": 2
-    },
-    "kinds": {
-      "breakout_down": 2,
-      "breakout_up": 2,
-      "pullback_down": 4,
-      "pullback_up": 5,
-      "range_bottom": 1,
-      "range_top": 1
+    "source": "药明康德",
+    "industry": "化学制药",
+    "first": "20190102",
+    "last": "20200228",
+    "ai_r": 7.48,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 2.5,
+      "cpiPrev": 2.3,
+      "pmi": 50.1,
+      "pmiPrev": 50.5,
+      "m2": 8.5,
+      "m2Prev": 8.6,
+      "shibor": 2.767,
+      "shiborPrev": 2.819,
+      "us10y": 2.52,
+      "us10yPrev": 2.39
     }
   },
   {
     "level": "L14",
-    "source": "科创50ETF",
-    "api": "fund_daily",
-    "first": "20220107",
-    "last": "20230307",
-    "ai_r": 0.27,
-    "ai_hit_rate": 0.364,
-    "answers": {
-      "up": 6,
-      "down": 5,
-      "flat": 4
-    },
-    "kinds": {
-      "breakout_down": 1,
-      "breakout_up": 2,
-      "exhaust_down": 1,
-      "pullback_down": 4,
-      "pullback_up": 4,
-      "range_bottom": 2,
-      "range_top": 1
+    "source": "药明康德",
+    "industry": "化学制药",
+    "first": "20200302",
+    "last": "20210422",
+    "ai_r": 2.89,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 2.4,
+      "cpiPrev": 3.3,
+      "pmi": 50.6,
+      "pmiPrev": 50.8,
+      "m2": 11.1,
+      "m2Prev": 11.1,
+      "shibor": 1.453,
+      "shiborPrev": 1.4,
+      "us10y": 0.65,
+      "us10yPrev": 0.68
     }
   },
   {
     "level": "L15",
-    "source": "科创50ETF",
-    "api": "fund_daily",
-    "first": "20230308",
-    "last": "20240506",
-    "ai_r": -1.4,
-    "ai_hit_rate": 0.455,
-    "answers": {
-      "up": 6,
-      "down": 5,
-      "flat": 4
-    },
-    "kinds": {
-      "breakout_down": 4,
-      "breakout_up": 1,
-      "exhaust_down": 2,
-      "pullback_down": 6,
-      "pullback_up": 2
+    "source": "药明康德",
+    "industry": "化学制药",
+    "first": "20210423",
+    "last": "20220621",
+    "ai_r": -1.49,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 1.0,
+      "cpiPrev": 1.1,
+      "pmi": 50.4,
+      "pmiPrev": 50.9,
+      "m2": 8.3,
+      "m2Prev": 8.6,
+      "shibor": 2.401,
+      "shiborPrev": 2.402,
+      "us10y": 1.24,
+      "us10yPrev": 1.3
     }
   },
   {
     "level": "L16",
-    "source": "贵州茅台",
-    "api": "daily",
+    "source": "东方财富",
+    "industry": "证券",
     "first": "20190102",
     "last": "20200228",
-    "ai_r": 3.92,
-    "ai_hit_rate": 0.714,
-    "answers": {
-      "up": 4,
-      "down": 3,
-      "flat": 8
-    },
-    "kinds": {
-      "breakout_down": 1,
-      "breakout_up": 2,
-      "exhaust_up": 1,
-      "pullback_down": 5,
-      "pullback_up": 4,
-      "range_top": 2
+    "ai_r": -0.57,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 2.5,
+      "cpiPrev": 2.3,
+      "pmi": 50.1,
+      "pmiPrev": 50.5,
+      "m2": 8.5,
+      "m2Prev": 8.6,
+      "shibor": 2.806,
+      "shiborPrev": 2.76,
+      "us10y": 2.57,
+      "us10yPrev": 2.51
     }
   },
   {
     "level": "L17",
-    "source": "贵州茅台",
-    "api": "daily",
+    "source": "东方财富",
+    "industry": "证券",
     "first": "20200302",
     "last": "20210422",
-    "ai_r": -6.61,
-    "ai_hit_rate": 0.364,
-    "answers": {
-      "up": 4,
-      "down": 7,
-      "flat": 4
-    },
-    "kinds": {
-      "breakout_down": 1,
-      "breakout_up": 6,
-      "pullback_up": 5,
-      "range_bottom": 1,
-      "range_top": 2
+    "ai_r": 1.97,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 2.4,
+      "cpiPrev": 3.3,
+      "pmi": 50.6,
+      "pmiPrev": 50.8,
+      "m2": 11.1,
+      "m2Prev": 11.1,
+      "shibor": 1.453,
+      "shiborPrev": 1.4,
+      "us10y": 0.65,
+      "us10yPrev": 0.68
     }
   },
   {
     "level": "L18",
-    "source": "贵州茅台",
-    "api": "daily",
+    "source": "东方财富",
+    "industry": "证券",
     "first": "20210423",
     "last": "20220621",
-    "ai_r": -2.58,
-    "ai_hit_rate": 0.333,
-    "answers": {
-      "up": 7,
-      "down": 5,
-      "flat": 3
-    },
-    "kinds": {
-      "breakout_down": 4,
-      "breakout_up": 3,
-      "exhaust_down": 2,
-      "pullback_down": 4,
-      "pullback_up": 2
+    "ai_r": -5.26,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 1.0,
+      "cpiPrev": 1.1,
+      "pmi": 50.4,
+      "pmiPrev": 50.9,
+      "m2": 8.3,
+      "m2Prev": 8.6,
+      "shibor": 2.402,
+      "shiborPrev": 2.405,
+      "us10y": 1.27,
+      "us10yPrev": 1.31
     }
   },
   {
     "level": "L19",
-    "source": "宁德时代",
-    "api": "daily",
-    "first": "20190102",
-    "last": "20200228",
-    "ai_r": 3.06,
-    "ai_hit_rate": 0.636,
-    "answers": {
-      "up": 8,
-      "down": 3,
-      "flat": 4
-    },
-    "kinds": {
-      "breakout_down": 1,
-      "breakout_up": 3,
-      "exhaust_down": 1,
-      "exhaust_up": 1,
-      "pullback_down": 7,
-      "pullback_up": 2
+    "source": "中芯国际",
+    "industry": "半导体",
+    "first": "20200716",
+    "last": "20210903",
+    "ai_r": 0.89,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 0.5,
+      "cpiPrev": 1.7,
+      "pmi": 51.4,
+      "pmiPrev": 51.5,
+      "m2": 10.5,
+      "m2Prev": 10.9,
+      "shibor": 2.877,
+      "shiborPrev": 2.774,
+      "us10y": 0.87,
+      "us10yPrev": 0.74
     }
   },
   {
     "level": "L20",
-    "source": "宁德时代",
-    "api": "daily",
-    "first": "20200302",
-    "last": "20210422",
-    "ai_r": 0.49,
-    "ai_hit_rate": 0.467,
-    "answers": {
-      "up": 9,
-      "down": 6,
-      "flat": 0
-    },
-    "kinds": {
-      "breakout_down": 1,
-      "breakout_up": 1,
-      "exhaust_up": 2,
-      "pullback_down": 3,
-      "pullback_up": 4,
-      "range_top": 4
+    "source": "中芯国际",
+    "industry": "半导体",
+    "first": "20210906",
+    "last": "20221104",
+    "ai_r": 4.95,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 1.5,
+      "cpiPrev": 2.3,
+      "pmi": 50.3,
+      "pmiPrev": 50.1,
+      "m2": 9.0,
+      "m2Prev": 8.5,
+      "shibor": 2.489,
+      "shiborPrev": 2.494,
+      "us10y": 1.52,
+      "us10yPrev": 1.43
     }
   },
   {
     "level": "L21",
-    "source": "宁德时代",
-    "api": "daily",
-    "first": "20210423",
-    "last": "20220621",
-    "ai_r": 4.85,
-    "ai_hit_rate": 0.357,
-    "answers": {
-      "up": 9,
-      "down": 5,
-      "flat": 1
-    },
-    "kinds": {
-      "breakout_down": 3,
-      "breakout_up": 1,
-      "exhaust_down": 1,
-      "exhaust_up": 2,
-      "pullback_down": 6,
-      "pullback_up": 2
+    "source": "中芯国际",
+    "industry": "半导体",
+    "first": "20221107",
+    "last": "20231227",
+    "ai_r": -0.13,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 1.0,
+      "cpiPrev": 2.1,
+      "pmi": 52.6,
+      "pmiPrev": 50.1,
+      "m2": 12.9,
+      "m2Prev": 12.6,
+      "shibor": 2.37,
+      "shiborPrev": 2.36,
+      "us10y": 3.67,
+      "us10yPrev": 3.4
     }
   },
   {
     "level": "L22",
-    "source": "比亚迪",
-    "api": "daily",
+    "source": "海康威视",
+    "industry": "IT设备",
     "first": "20190102",
-    "last": "20200228",
-    "ai_r": 0.69,
-    "ai_hit_rate": 0.5,
-    "answers": {
-      "up": 4,
-      "down": 8,
-      "flat": 3
-    },
-    "kinds": {
-      "breakout_down": 2,
-      "breakout_up": 2,
-      "exhaust_down": 2,
-      "exhaust_up": 1,
-      "pullback_down": 4,
-      "pullback_up": 4
+    "last": "20200303",
+    "ai_r": 2.5,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 2.5,
+      "cpiPrev": 2.3,
+      "pmi": 50.1,
+      "pmiPrev": 50.5,
+      "m2": 8.5,
+      "m2Prev": 8.6,
+      "shibor": 2.751,
+      "shiborPrev": 2.795,
+      "us10y": 2.51,
+      "us10yPrev": 2.48
     }
   },
   {
     "level": "L23",
-    "source": "比亚迪",
-    "api": "daily",
-    "first": "20200302",
-    "last": "20210422",
-    "ai_r": 8.77,
-    "ai_hit_rate": 0.636,
-    "answers": {
-      "up": 8,
-      "down": 3,
-      "flat": 4
-    },
-    "kinds": {
-      "breakout_down": 2,
-      "breakout_up": 5,
-      "exhaust_up": 1,
-      "pullback_down": 1,
-      "pullback_up": 6
+    "source": "海康威视",
+    "industry": "IT设备",
+    "first": "20200304",
+    "last": "20210426",
+    "ai_r": 0.68,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 2.5,
+      "cpiPrev": 2.4,
+      "pmi": 50.9,
+      "pmiPrev": 50.6,
+      "m2": 11.1,
+      "m2Prev": 11.1,
+      "shibor": 1.727,
+      "shiborPrev": 1.462,
+      "us10y": 0.84,
+      "us10yPrev": 0.68
     }
   },
   {
     "level": "L24",
-    "source": "比亚迪",
-    "api": "daily",
-    "first": "20210423",
-    "last": "20220621",
-    "ai_r": 1.47,
-    "ai_hit_rate": 0.462,
-    "answers": {
-      "up": 8,
-      "down": 5,
-      "flat": 2
-    },
-    "kinds": {
-      "breakout_down": 2,
-      "breakout_up": 2,
-      "exhaust_down": 1,
-      "exhaust_up": 1,
-      "pullback_down": 4,
-      "pullback_up": 2,
-      "range_bottom": 2,
-      "range_top": 1
+    "source": "海康威视",
+    "industry": "IT设备",
+    "first": "20210427",
+    "last": "20220623",
+    "ai_r": -1.67,
+    "news_sample": [],
+    "macro_sample": {
+      "cpi": 0.8,
+      "cpiPrev": 1.0,
+      "pmi": 50.1,
+      "pmiPrev": 50.4,
+      "m2": 8.2,
+      "m2Prev": 8.3,
+      "shibor": 2.394,
+      "shiborPrev": 2.401,
+      "us10y": 1.19,
+      "us10yPrev": 1.25
     }
   }
 ]

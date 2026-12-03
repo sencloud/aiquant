@@ -64,10 +64,10 @@ class MiniAppCard extends StatelessWidget {
                   width: 22,
                   height: 22,
                   decoration: BoxDecoration(
-                    color: AppColors.accentSoft,
+                    color: AppColors.brandSoft,
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: Icon(miniAppIcon(icon), size: 14, color: AppColors.amber),
+                  child: Icon(miniAppIcon(icon), size: 14, color: AppColors.brand),
                 ),
                 const SizedBox(width: AppSpace.sm),
                 Expanded(

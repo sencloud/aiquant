@@ -84,8 +84,10 @@ void main() {
     await tester.pump();
 
     expect(find.text('喜爱用户'), findsOneWidget);
-    expect(find.text('最近复盘'), findsOneWidget);
-    expect(find.text('交易记录'), findsOneWidget);
+    // 盘感是主线，复盘入口与「已同步 N 份」这类统计默认收起。
+    expect(find.text('最近复盘'), findsNothing);
+    expect(find.text('交易记录'), findsNothing);
+    expect(find.textContaining('已同步'), findsNothing);
     expect(find.text('看盘'), findsOneWidget);
     expect(find.text('付费会员'), findsOneWidget);
     expect(find.text('设置'), findsOneWidget);
@@ -110,20 +112,9 @@ void main() {
       tester.getCenter(find.text('行情终端')).dx,
       greaterThan(tester.getCenter(find.text('看盘')).dx),
     );
-    expect(
-      tester
-          .getCenter(
-            find.descendant(
-              of: find.byKey(const ValueKey('my-recent-review')),
-              matching: find.text('暂无'),
-            ),
-          )
-          .dx,
-      greaterThan(tester.getCenter(find.text('最近复盘')).dx),
-    );
   });
 
-  testWidgets('交易记录按新到旧列出最新一份复盘，并带新增入口', (tester) async {
+  testWidgets('复盘入口默认收起，档案行不再出现在我的页', (tester) async {
     await tester.runAsync(
       () => TradeReviewStore.instance.save(_reportFixture()),
     );
@@ -131,14 +122,12 @@ void main() {
 
     await tester.tap(find.text('我的'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('交易记录'));
-    await tester.pumpAndSettle();
 
-    expect(find.text('强势股加仓有效，但盈利单退出偏早'), findsOneWidget);
-    expect(find.text('新增'), findsOneWidget);
-    expect(find.byKey(const ValueKey('trade-history-add')), findsOneWidget);
-    // 首页原来那块「成交切片」大卡已经搬走，这里只留档案行。
-    expect(find.text('成交切片'), findsNothing);
+    expect(find.text('交易记录'), findsNothing);
+    expect(find.text('最近复盘'), findsNothing);
+    expect(find.textContaining('份复盘'), findsNothing);
+    // 复盘本身没删：数据还在 store 里，打开开关就能看到。
+    expect(TradeReviewStore.instance.reports, isNotEmpty);
     expect(tester.takeException(), isNull);
   });
 
@@ -168,19 +157,13 @@ void main() {
     expect(find.text('获取验证码'), findsOneWidget);
   });
 
-  testWidgets('交易记录的「新增」先要求登录，再进导入流程', (tester) async {
+  testWidgets('隐藏复盘入口时，「新增」不可达', (tester) async {
     await pumpShell(tester);
 
     await tester.tap(find.text('我的'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('交易记录'));
-    await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('trade-history-add')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('请输入邮箱地址'), findsOneWidget);
-    expect(find.text('获取验证码'), findsOneWidget);
+    expect(find.byKey(const ValueKey('trade-history-add')), findsNothing);
   });
 
   testWidgets('根导航路由可以读取共享登录状态', (tester) async {
@@ -221,9 +204,8 @@ void main() {
     ).pop();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('交易记录'));
-    await tester.pumpAndSettle();
-    expect(find.text('还没有保存过交易复盘'), findsOneWidget);
+    // 复盘入口默认收起，我的页只剩看盘、付费会员与设置。
+    expect(find.text('交易记录'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

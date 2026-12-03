@@ -9,7 +9,7 @@ import '../../theme/app_theme.dart';
 
 /// 序列配色：品牌色在前，其余固定。
 List<Color> seriesColors() =>
-    [AppColors.amber, AppColors.info, AppColors.positive, AppColors.negative];
+    [AppColors.brand, AppColors.info, AppColors.positive, AppColors.negative];
 
 class ChartSeries {
   ChartSeries(this.name, this.values);

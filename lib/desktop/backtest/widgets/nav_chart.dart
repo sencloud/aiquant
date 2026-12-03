@@ -56,7 +56,7 @@ class NavChart extends StatelessWidget {
           Row(children: [
             Text('净值曲线',
                 style: TextStyle(
-                    color: AppColors.amber,
+                    color: AppColors.brand,
                     fontSize: 12,
                     fontWeight: FontWeight.w800)),
             const SizedBox(width: 16),

@@ -137,7 +137,7 @@ class _WatchAddDialogState extends State<WatchAddDialog> {
             Expanded(
               child: Text('添加关注品种',
                   style: TextStyle(
-                      color: AppColors.amber,
+                      color: AppColors.brand,
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.6)),
@@ -184,7 +184,7 @@ class _WatchAddDialogState extends State<WatchAddDialog> {
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
-              color: selected ? AppColors.amber : Colors.transparent,
+              color: selected ? AppColors.brand : Colors.transparent,
               width: 2,
             ),
           ),
@@ -192,7 +192,7 @@ class _WatchAddDialogState extends State<WatchAddDialog> {
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? AppColors.amber : AppColors.textSecondary,
+            color: selected ? AppColors.brand : AppColors.textSecondary,
             fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
@@ -401,7 +401,7 @@ class _WatchAddDialogState extends State<WatchAddDialog> {
               const SizedBox(width: 8),
               Text(ins.tsCode,
                   style: TextStyle(
-                      color: AppColors.amber,
+                      color: AppColors.brand,
                       fontSize: 11,
                       fontFamily: 'monospace')),
             ],

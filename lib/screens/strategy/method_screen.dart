@@ -192,12 +192,12 @@ class _MethodScreenState extends State<MethodScreen> {
               padding: const EdgeInsets.symmetric(
                   horizontal: AppSpace.md, vertical: AppSpace.sm),
               decoration: BoxDecoration(
-                color: AppColors.accentSoft,
+                color: AppColors.brandSoft,
                 borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
               child: Text(gate.rule,
                   style: AppType.body.copyWith(
-                      color: AppColors.amberDim, fontWeight: FontWeight.w600)),
+                      color: AppColors.brandDeep, fontWeight: FontWeight.w600)),
             ),
             const SizedBox(height: AppSpace.lg),
             Text(gate.why,
@@ -437,17 +437,17 @@ class _ChoiceRow extends StatelessWidget {
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
               decoration: BoxDecoration(
-                color: active ? AppColors.accentSoft : AppColors.bgRaised,
+                color: active ? AppColors.brandSoft : AppColors.bgRaised,
                 borderRadius: BorderRadius.circular(AppRadius.pill),
                 border: Border.all(
                     color: active
-                        ? AppColors.amber.withValues(alpha: 0.35)
+                        ? AppColors.brand.withValues(alpha: 0.35)
                         : Colors.transparent),
               ),
               child: Text(
                 labels[v] ?? v,
                 style: AppType.caption.copyWith(
-                  color: active ? AppColors.amberDim : AppColors.textSecondary,
+                  color: active ? AppColors.brandDeep : AppColors.textSecondary,
                   fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                 ),
               ),

@@ -219,7 +219,7 @@ class _TradeImportScreenState extends State<TradeImportScreen> {
                   children: [
                     Icon(
                       Icons.date_range_outlined,
-                      color: AppColors.amber,
+                      color: AppColors.brand,
                     ),
                     const SizedBox(width: AppSpace.md),
                     Expanded(

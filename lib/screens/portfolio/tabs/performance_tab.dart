@@ -158,7 +158,7 @@ class _PerformanceTabState extends State<PerformanceTab> {
               children: [
                 const _Title('组合 vs 沪深 300（rebased = 100）'),
                 const Spacer(),
-                _Legend(color: AppColors.amber, label: '组合'),
+                _Legend(color: AppColors.brand, label: '组合'),
                 const SizedBox(width: 12),
                 const _Legend(color: AppColors.info, label: '沪深 300'),
               ],
@@ -495,7 +495,7 @@ class _LineCompareChart extends StatelessWidget {
       lineBarsData: [
         LineChartBarData(
           spots: navSpots,
-          color: AppColors.amber,
+          color: AppColors.brand,
           isCurved: true,
           barWidth: 1.6,
           dotData: const FlDotData(show: false),
@@ -755,7 +755,7 @@ class _Title extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(text,
         style: TextStyle(
-            color: AppColors.amber,
+            color: AppColors.brand,
             fontSize: 12,
             fontWeight: FontWeight.w800,
             letterSpacing: 0.6));

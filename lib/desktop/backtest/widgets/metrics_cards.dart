@@ -44,7 +44,7 @@ class MetricsCards extends StatelessWidget {
             Expanded(
               child: _metricsTable(
                 title: view.strategyLabel,
-                titleColor: AppColors.amber,
+                titleColor: AppColors.brand,
                 m: s,
               ),
             ),
@@ -165,7 +165,7 @@ class MetricsCards extends StatelessWidget {
         children: [
           Text('年化超额 Alpha',
               style: TextStyle(
-                  color: AppColors.amber,
+                  color: AppColors.brand,
                   fontSize: 12,
                   fontWeight: FontWeight.w800)),
           const Spacer(),
@@ -197,7 +197,7 @@ class MetricsCards extends StatelessWidget {
         children: [
           Text('期末持仓',
               style: TextStyle(
-                  color: AppColors.amber,
+                  color: AppColors.brand,
                   fontSize: 12,
                   fontWeight: FontWeight.w800)),
           const SizedBox(height: 10),
@@ -226,7 +226,7 @@ class MetricsCards extends StatelessWidget {
                       Text(
                         '${(h.weight * 100).toStringAsFixed(1)}%',
                         style: TextStyle(
-                            color: AppColors.amber,
+                            color: AppColors.brand,
                             fontSize: 12,
                             fontWeight: FontWeight.w700),
                       ),

@@ -279,7 +279,7 @@ class _WorkshopScreenState extends State<WorkshopScreen> {
           padding: const EdgeInsets.symmetric(
               horizontal: AppSpace.md, vertical: AppSpace.sm),
           decoration: BoxDecoration(
-            color: AppColors.amber,
+            color: AppColors.brand,
             borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
           child: Text(g.message,
@@ -309,7 +309,7 @@ class _WorkshopScreenState extends State<WorkshopScreen> {
             width: 14,
             height: 14,
             child: CircularProgressIndicator(
-                strokeWidth: 1.6, color: AppColors.amber)),
+                strokeWidth: 1.6, color: AppColors.brand)),
         const SizedBox(width: AppSpace.sm),
         Flexible(
           child: Text(miniAppStageLabel(g.stage),
@@ -481,7 +481,7 @@ class _WorkshopScreenState extends State<WorkshopScreen> {
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2))
-                  : Icon(Icons.arrow_upward_rounded, color: AppColors.amber),
+                  : Icon(Icons.arrow_upward_rounded, color: AppColors.brand),
               onPressed: busy || !c.generation ? null : () => _send(),
             ),
           ]),

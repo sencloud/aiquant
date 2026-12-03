@@ -380,17 +380,17 @@ class _PlanningTabState extends State<PlanningTab> {
                           color: AppColors.textSecondary, fontSize: 11))),
               Text(value,
                   style: TextStyle(
-                      color: AppColors.amber,
+                      color: AppColors.brand,
                       fontWeight: FontWeight.w800,
                       fontSize: 12)),
             ],
           ),
           SliderTheme(
             data: SliderThemeData(
-              activeTrackColor: AppColors.amber,
+              activeTrackColor: AppColors.brand,
               inactiveTrackColor: AppColors.borderDim,
-              thumbColor: AppColors.amber,
-              overlayColor: AppColors.amber.withValues(alpha: 0.15),
+              thumbColor: AppColors.brand,
+              overlayColor: AppColors.brand.withValues(alpha: 0.15),
               trackHeight: 2.5,
             ),
             child: Slider(
@@ -527,7 +527,7 @@ class _McChart extends StatelessWidget {
         ),
         LineChartBarData(
           spots: p50,
-          color: AppColors.amber,
+          color: AppColors.brand,
           barWidth: 1.6,
           isCurved: true,
           dotData: const FlDotData(show: false),
@@ -550,7 +550,7 @@ class _T extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(text,
       style: TextStyle(
-          color: AppColors.amber,
+          color: AppColors.brand,
           fontSize: 12,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.6));

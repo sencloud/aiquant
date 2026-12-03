@@ -117,7 +117,7 @@ class _FishingForecastScreenState extends State<FishingForecastScreen> {
       padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
       child: Row(
         children: [
-          Icon(Icons.place_outlined, size: 20, color: AppColors.amber),
+          Icon(Icons.place_outlined, size: 20, color: AppColors.brand),
           const SizedBox(width: AppSpace.sm),
           Expanded(
             child: TextField(
@@ -141,12 +141,12 @@ class _FishingForecastScreenState extends State<FishingForecastScreen> {
             IconButton(
               key: const Key('forecast-locate'),
               tooltip: '用我的位置',
-              icon: Icon(Icons.my_location_rounded, color: AppColors.amber),
+              icon: Icon(Icons.my_location_rounded, color: AppColors.brand),
               onPressed: _useHere,
             ),
             IconButton(
               tooltip: '查询',
-              icon: Icon(Icons.search_rounded, color: AppColors.amber),
+              icon: Icon(Icons.search_rounded, color: AppColors.brand),
               onPressed: _search,
             ),
           ],
@@ -170,7 +170,7 @@ class _FishingForecastScreenState extends State<FishingForecastScreen> {
           ActionChip(
             key: Key('forecast-spot-${sp.uuid}'),
             avatar: Icon(Icons.bookmark_outline_rounded,
-                size: 16, color: AppColors.amber),
+                size: 16, color: AppColors.brand),
             label: Text(dist[sp.uuid] == null
                 ? sp.name
                 : '${sp.name} · ${formatDistance(dist[sp.uuid]!)}'),
@@ -349,7 +349,7 @@ class _DayTabs extends StatelessWidget {
                 duration: const Duration(milliseconds: 180),
                 padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
                 decoration: BoxDecoration(
-                  color: i == selected ? AppColors.amber : AppColors.bgSurface,
+                  color: i == selected ? AppColors.brand : AppColors.bgSurface,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 child: Column(
@@ -378,8 +378,8 @@ class _DayTabs extends StatelessWidget {
 }
 
 Color levelColor(String level) => switch (level) {
-      '很适合' => AppColors.amber,
-      '适合' => AppColors.amber.withValues(alpha: 0.8),
+      '很适合' => AppColors.brand,
+      '适合' => AppColors.brand.withValues(alpha: 0.8),
       '一般' => AppColors.warning,
       _ => AppColors.textTertiary,
     };
@@ -408,7 +408,7 @@ class _ScoreCard extends StatelessWidget {
                     child: CircularProgressIndicator(
                       value: day.score / 100,
                       strokeWidth: 7,
-                      backgroundColor: AppColors.accentSoft,
+                      backgroundColor: AppColors.brandSoft,
                       color: c,
                     ),
                   ),
@@ -490,9 +490,9 @@ class _FactorRow extends StatelessWidget {
             child: LinearProgressIndicator(
               value: ratio,
               minHeight: 5,
-              backgroundColor: AppColors.accentSoft,
+              backgroundColor: AppColors.brandSoft,
               color: ratio >= 0.75
-                  ? AppColors.amber
+                  ? AppColors.brand
                   : ratio >= 0.5
                       ? AppColors.warning
                       : AppColors.danger,
@@ -524,7 +524,7 @@ class _FormulaTile extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: ExpansionTile(
             key: const Key('forecast-formula'),
-            leading: Icon(Icons.functions_rounded, color: AppColors.amber),
+            leading: Icon(Icons.functions_rounded, color: AppColors.brand),
             title: const Text('计分方式', style: AppType.body),
             childrenPadding: const EdgeInsets.fromLTRB(
                 AppSpace.lg, 0, AppSpace.lg, AppSpace.lg),

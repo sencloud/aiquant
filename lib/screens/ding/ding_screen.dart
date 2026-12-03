@@ -78,8 +78,8 @@ class _DingScreenState extends State<DingScreen>
             color: AppColors.bgSurface,
             child: TabBar(
               controller: _ctl,
-              indicatorColor: AppColors.amber,
-              labelColor: AppColors.amber,
+              indicatorColor: AppColors.brand,
+              labelColor: AppColors.brand,
               unselectedLabelColor: AppColors.textSecondary,
               labelStyle:
                   const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
@@ -130,7 +130,7 @@ class _DingScreenState extends State<DingScreen>
       ),
       floatingActionButton: _ctl.index == 1
           ? FloatingActionButton.extended(
-              backgroundColor: AppColors.amber,
+              backgroundColor: AppColors.brand,
               foregroundColor: Colors.black,
               icon: const Icon(Icons.add_alarm),
               label: const Text('新建任务'),

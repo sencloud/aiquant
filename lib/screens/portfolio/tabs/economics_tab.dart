@@ -485,7 +485,7 @@ class _EconomicsTabState extends State<EconomicsTab> {
                 ),
                 IconButton(
                   icon: Icon(Icons.refresh,
-                      size: 16, color: AppColors.amber),
+                      size: 16, color: AppColors.brand),
                   onPressed: _load,
                 ),
               ],
@@ -565,7 +565,7 @@ class _EconomicsTabState extends State<EconomicsTab> {
       lineBarsData: [
         LineChartBarData(
           spots: spots,
-          color: AppColors.amber,
+          color: AppColors.brand,
           isCurved: true,
           barWidth: 1.6,
           dotData: const FlDotData(show: false),
@@ -628,7 +628,7 @@ class _Spark extends StatelessWidget {
       lineBarsData: [
         LineChartBarData(
           spots: spots,
-          color: AppColors.amber,
+          color: AppColors.brand,
           barWidth: 1,
           isCurved: true,
           dotData: const FlDotData(show: false),
@@ -695,7 +695,7 @@ class _ValuationRow extends StatelessWidget {
     final pct = (p * 100).clamp(0, 100);
     final color = p < 0.3
         ? AppColors.positive
-        : (p > 0.7 ? AppColors.negative : AppColors.amber);
+        : (p > 0.7 ? AppColors.negative : AppColors.brand);
     return Row(
       children: [
         SizedBox(
@@ -738,7 +738,7 @@ class _Title extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(text,
       style: TextStyle(
-          color: AppColors.amber,
+          color: AppColors.brand,
           fontSize: 12,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.6));

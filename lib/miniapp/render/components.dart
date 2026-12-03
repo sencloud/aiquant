@@ -383,7 +383,7 @@ class _Builder {
                     _cell(v, cols[i]),
                     isMax
                         ? body.copyWith(
-                            color: AppColors.amber, fontWeight: FontWeight.w700)
+                            color: AppColors.brand, fontWeight: FontWeight.w700)
                         : body,
                     right: i > 0);
               }(),

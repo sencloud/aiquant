@@ -52,7 +52,7 @@ class _LiveInfo extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.bgRaised,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.amber.withValues(alpha: 0.35)),
+        border: Border.all(color: AppColors.brand.withValues(alpha: 0.35)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -62,7 +62,7 @@ class _LiveInfo extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: AppColors.amber,
+                  color: AppColors.brand,
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: const Text('模拟',
@@ -181,7 +181,7 @@ class _LoginCta extends StatelessWidget {
       child: Row(
         children: [
           Icon(Icons.account_balance_wallet_rounded,
-              color: AppColors.amber, size: 20),
+              color: AppColors.brand, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

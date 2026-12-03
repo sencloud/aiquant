@@ -13,9 +13,12 @@ AI 对手比 R 的总账。
 
 ## 手机端
 
-- 首页一关 5 分钟：推进一根 → 三选一 → 揭晓 R 与 AI 的选择 → 结算与逐题复盘；
-- 盘感进度（通关、最高分、胜负、连胜）只存本机，关卡数据离线随包；
-- 复盘入口收进“我的 → 交易记录”，右上角「新增」进导入流程；
+- 首页是盘感大厅：段位、连胜、对手，15 回合一局；
+- 对局是终端盘面：标的画像、60 分/日/周/月、MA/BOLL/MACD/KDJ/RSI、当期数据发布，
+  一局 15 回合、每回合 20 秒，按 R 互相扣血；
+- 盘感进度（通关、最高分、胜负、连胜、段位积分）只存本机，关卡数据离线随包（1.4 MB）；
+- 复盘入口默认收起；要用时 `flutter run --dart-define=SHOW_TRADE_REVIEW=true`，
+  然后“我的 → 交易记录 → 新增”走原来的导入流程；
 - 从相册多选成交记录截图（可一次选多张，自动合并相邻页重叠成交）；
 - 识别成交行并逐行核对，可修改、删除或撤销删除；
 - 输出已实现盈亏、胜率、盈亏比、持有时间、连续盈亏、手续费与集中度；
@@ -66,7 +69,8 @@ python tools/price_action/build_levels.py
 - `lib/screens/price_action/pa_home_screen.dart`：盘感首页（关卡主卡 / 战绩 / 全部关卡）；
 - `lib/screens/price_action/pa_session_screen.dart`：一关的逐根推演与三选一；
 - `lib/screens/price_action/pa_result_screen.dart`：结算与逐题复盘；
-- `lib/screens/price_action/widgets/pa_chart.dart`：自绘脱敏 K 线；
+- `lib/screens/price_action/widgets/pa_terminal.dart`：盘面终端（标的条 / 周期 / 指标 / K 线 / 副图 / 数据条）；
+- `lib/screens/price_action/widgets/pa_chart.dart`：复盘弹层里的对照小图；
 - `lib/services/price_action_repository.dart`：关卡加载与本机进度；
 - `lib/services/price_action_engine.dart`：题目文案、结算文案、结构线；
 - `lib/screens/trade_review/trade_review_history.dart`：交易记录 + 新增；

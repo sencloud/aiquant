@@ -9,7 +9,7 @@ import '../../widgets/wk_kit.dart';
 /// 仍在验证用品牌墨金，可交易用信息蓝作强调，样本不足用警示色。
 Color verdictColor(String verdict) => switch (verdict) {
       'reject' => AppColors.textSecondary,
-      'pending' => AppColors.amber,
+      'pending' => AppColors.brand,
       'tradable' => AppColors.info,
       'insufficient' => AppColors.warning,
       _ => AppColors.textTertiary, // finding / 未知
@@ -132,7 +132,7 @@ class ArchiveRow extends StatelessWidget {
                         ],
                         if (entry.needsRerun) ...[
                           const SizedBox(width: AppSpace.xs),
-                          WkTag('待重判', tone: AppColors.amber),
+                          WkTag('待重判', tone: AppColors.brand),
                         ],
                       ],
                     ),

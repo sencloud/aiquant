@@ -147,7 +147,7 @@ class _GroupTileState extends State<_GroupTile>
     final df = DateFormat('MM-dd HH:mm');
     final unread = !m.read;
     final groupUnread = widget.group.unreadCount;
-    final accent = m.hasError ? AppColors.danger : AppColors.amber;
+    final accent = m.hasError ? AppColors.danger : AppColors.brand;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
@@ -444,11 +444,11 @@ class _GroupTileState extends State<_GroupTile>
         p: TextStyle(
             color: AppColors.textPrimary, fontSize: 13, height: 1.55),
         h1: TextStyle(
-            color: AppColors.amber,
+            color: AppColors.brand,
             fontSize: 16,
             fontWeight: FontWeight.w800),
         h2: TextStyle(
-            color: AppColors.amber,
+            color: AppColors.brand,
             fontSize: 14,
             fontWeight: FontWeight.w800),
         h3: TextStyle(
@@ -459,7 +459,7 @@ class _GroupTileState extends State<_GroupTile>
             TextStyle(color: AppColors.textPrimary, fontSize: 13),
         code: TextStyle(
             backgroundColor: AppColors.bgBase,
-            color: AppColors.amber,
+            color: AppColors.brand,
             fontFamily: 'monospace',
             fontSize: 12),
         codeblockDecoration: BoxDecoration(
@@ -470,7 +470,7 @@ class _GroupTileState extends State<_GroupTile>
         blockquoteDecoration: BoxDecoration(
           color: AppColors.bgSurface,
           border: Border(
-            left: BorderSide(color: AppColors.amber, width: 3),
+            left: BorderSide(color: AppColors.brand, width: 3),
           ),
         ),
         tableHead: TextStyle(
@@ -527,7 +527,7 @@ class _HistoryRowState extends State<_HistoryRow> {
                   margin: const EdgeInsets.only(right: 8),
                   decoration: BoxDecoration(
                     color: unread
-                        ? (m.hasError ? AppColors.danger : AppColors.amber)
+                        ? (m.hasError ? AppColors.danger : AppColors.brand)
                         : AppColors.borderDim,
                     shape: BoxShape.circle,
                   ),

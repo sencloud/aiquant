@@ -806,7 +806,7 @@ class _AssistantScreenState extends State<AssistantScreen>
         tooltip: '发送',
         onPressed: typed ? _send : null,
         style: IconButton.styleFrom(
-          backgroundColor: AppColors.amber,
+          backgroundColor: AppColors.brand,
           foregroundColor: AppColors.onAccent,
           disabledBackgroundColor: const Color(0xFFF1F1F1),
           disabledForegroundColor: AppColors.textTertiary,
@@ -932,7 +932,7 @@ class _SourceTile extends StatelessWidget {
                   color: AppColors.bgSurface,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon, size: 20, color: AppColors.amber),
+                child: Icon(icon, size: 20, color: AppColors.brand),
               ),
               const SizedBox(width: AppSpace.md),
               Expanded(
@@ -1127,7 +1127,7 @@ class _ChatMenuSheet extends StatelessWidget {
     final current = session.id == activeId;
     return Material(
       color: current
-          ? AppColors.amber.withValues(alpha: 0.08)
+          ? AppColors.brand.withValues(alpha: 0.08)
           : Colors.transparent,
       borderRadius: BorderRadius.circular(AppRadius.lg),
       child: InkWell(
@@ -1145,7 +1145,7 @@ class _ChatMenuSheet extends StatelessWidget {
                     ? Icons.chat_bubble_rounded
                     : Icons.chat_bubble_outline_rounded,
                 size: 16,
-                color: current ? AppColors.amber : AppColors.textTertiary,
+                color: current ? AppColors.brand : AppColors.textTertiary,
               ),
               const SizedBox(width: AppSpace.sm + 2),
               Expanded(
@@ -1177,7 +1177,7 @@ class _ChatMenuSheet extends StatelessWidget {
                 Text(
                   '当前',
                   style: AppType.micro.copyWith(
-                    color: AppColors.amberDim,
+                    color: AppColors.brandDeep,
                     fontWeight: FontWeight.w600,
                   ),
                 )

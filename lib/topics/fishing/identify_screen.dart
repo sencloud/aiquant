@@ -201,11 +201,11 @@ class _IdentifyScreenState extends State<IdentifyScreen> {
         key: const Key('identify-disclaimer'),
         padding: const EdgeInsets.all(AppSpace.md),
         decoration: BoxDecoration(
-          color: AppColors.accentSoft,
+          color: AppColors.brandSoft,
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
         child: Row(children: [
-          Icon(Icons.info_outline_rounded, size: 18, color: AppColors.amber),
+          Icon(Icons.info_outline_rounded, size: 18, color: AppColors.brand),
           const SizedBox(width: AppSpace.sm),
           Expanded(
             child: Text(
@@ -258,7 +258,7 @@ class _IdentifyScreenState extends State<IdentifyScreen> {
                     Text('${(c.confidence * 100).round()}%',
                         style: AppType.body.copyWith(
                             fontWeight: FontWeight.w700,
-                            color: AppColors.amber)),
+                            color: AppColors.brand)),
                   ]),
                   if (c.features.isNotEmpty) ...[
                     const SizedBox(height: AppSpace.xs),

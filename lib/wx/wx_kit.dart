@@ -84,7 +84,7 @@ class WxAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = background ?? AppColors.amber;
+    final bg = background ?? AppColors.brand;
     final tile = Container(
       width: size,
       height: size,
@@ -375,7 +375,7 @@ class WxIconTile extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: color ?? AppColors.amber,
+        color: color ?? AppColors.brand,
         borderRadius: BorderRadius.circular(6),
       ),
       child: Icon(icon, size: size * 0.62, color: Colors.white),

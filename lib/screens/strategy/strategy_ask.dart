@@ -49,7 +49,7 @@ Future<void> askStrategyAI(
                 child: Row(
                   children: [
                     Icon(Icons.north_east,
-                        size: 14, color: AppColors.amber),
+                        size: 14, color: AppColors.brand),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(q,

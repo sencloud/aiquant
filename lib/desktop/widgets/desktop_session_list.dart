@@ -36,7 +36,7 @@ class DesktopSessionList extends StatelessWidget {
                 IconButton(
                   tooltip: '新建对话',
                   icon: Icon(Icons.add,
-                      size: 16, color: AppColors.amber),
+                      size: 16, color: AppColors.brand),
                   onPressed: chat.streaming
                       ? null
                       : () => chat.newSession(),
@@ -103,7 +103,7 @@ class _DesktopSessionTileState extends State<_DesktopSessionTile> {
     final selected = widget.selected;
 
     final bg = selected
-        ? AppColors.amber.withValues(alpha: 0.10)
+        ? AppColors.brand.withValues(alpha: 0.10)
         : _hovering
             ? AppColors.bgHover
             : Colors.transparent;
@@ -123,7 +123,7 @@ class _DesktopSessionTileState extends State<_DesktopSessionTile> {
             borderRadius: BorderRadius.circular(8),
             border: selected
                 ? Border.all(
-                    color: AppColors.amber.withValues(alpha: 0.3))
+                    color: AppColors.brand.withValues(alpha: 0.3))
                 : null,
           ),
           child: Row(
@@ -136,7 +136,7 @@ class _DesktopSessionTileState extends State<_DesktopSessionTile> {
                 height: selected ? 28 : 0,
                 margin: const EdgeInsets.only(right: 8),
                 decoration: BoxDecoration(
-                  color: AppColors.amber,
+                  color: AppColors.brand,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),

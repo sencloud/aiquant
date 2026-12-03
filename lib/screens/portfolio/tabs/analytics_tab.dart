@@ -777,7 +777,7 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(text,
         style: TextStyle(
-            color: AppColors.amber,
+            color: AppColors.brand,
             fontSize: 12,
             fontWeight: FontWeight.w800,
             letterSpacing: 0.6));
@@ -795,7 +795,7 @@ class _Empty extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.insights, color: AppColors.amber, size: 36),
+            Icon(Icons.insights, color: AppColors.brand, size: 36),
             const SizedBox(height: 12),
             Text(message,
                 textAlign: TextAlign.center,

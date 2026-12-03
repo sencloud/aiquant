@@ -33,7 +33,7 @@ class Persona {
 
   /// 角色色（Picker / 头像背景）。不指定时跟随当前主题的品牌色。
   final Color? _color;
-  Color get color => _color ?? AppColors.amber;
+  Color get color => _color ?? AppColors.brand;
 
   /// 所属主题 id（money / fishing）。
   final String topic;

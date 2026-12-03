@@ -437,7 +437,7 @@ class TransactionsTab extends StatelessWidget {
       case 'sell':
         return AppColors.negative;
       case 'dividend':
-        return AppColors.amber;
+        return AppColors.brand;
       case 'split':
         return AppColors.info;
       default:

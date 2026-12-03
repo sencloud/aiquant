@@ -37,7 +37,7 @@ class StrategyPicker extends StatelessWidget {
     return TopTagChip(
       icon: Icons.workspace_premium,
       label: '策略之王',
-      accent: AppColors.amber,
+      accent: AppColors.brand,
       active: false,
       disabled: disabled,
       onTap: () => _openSheet(context),
@@ -121,7 +121,7 @@ class _StrategyBubble extends StatelessWidget {
                     Text(
                       strategy.name,
                       style: TextStyle(
-                        color: AppColors.amber,
+                        color: AppColors.brand,
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.4,
@@ -220,7 +220,7 @@ class _SheetHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 18, color: AppColors.amber),
+          Icon(icon, size: 18, color: AppColors.brand),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -229,7 +229,7 @@ class _SheetHeader extends StatelessWidget {
                 Text(
                   title,
                   style: TextStyle(
-                    color: AppColors.amber,
+                    color: AppColors.brand,
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.6,

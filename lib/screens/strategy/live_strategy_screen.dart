@@ -86,7 +86,7 @@ class _LiveStrategyScreenState extends State<LiveStrategyScreen> {
         ],
       ),
       body: RefreshIndicator(
-        color: AppColors.amber,
+        color: AppColors.brand,
         onRefresh: _load,
         child: _body(snap),
       ),
@@ -237,7 +237,7 @@ class _DetailEntry extends StatelessWidget {
           child: Row(
             children: [
               Icon(Icons.receipt_long_rounded,
-                  size: 20, color: AppColors.amber),
+                  size: 20, color: AppColors.brand),
               const SizedBox(width: AppSpace.md),
               Expanded(
                 child: Column(

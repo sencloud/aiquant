@@ -145,7 +145,7 @@ class _FalsificationDetailScreenState extends State<FalsificationDetailScreen> {
               if (entry.family.isNotEmpty) WkTag(entry.family),
               if (entry.needsRerun) ...[
                 const SizedBox(width: AppSpace.sm),
-                WkTag('待重判', tone: AppColors.amber),
+                WkTag('待重判', tone: AppColors.brand),
               ],
               const Spacer(),
               Text(
@@ -353,11 +353,11 @@ class _GateResults extends StatelessWidget {
       'pass' => ('通过', AppColors.info),
       'marginal' => ('勉强', AppColors.warning),
       'fail' => ('未过', AppColors.textSecondary),
-      'review' => ('待人工复核', AppColors.amber),
+      'review' => ('待人工复核', AppColors.brand),
       'unknown' => ('数据缺失', AppColors.textTertiary),
       'insufficient' => ('样本不足', AppColors.warning),
       'skip' => ('未检验', AppColors.textTertiary),
-      _ => ('待验', AppColors.amber),
+      _ => ('待验', AppColors.brand),
     };
     final detail = [
       if (r.value.isNotEmpty) r.value,

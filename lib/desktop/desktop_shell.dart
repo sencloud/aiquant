@@ -67,7 +67,7 @@ class _DesktopShellState extends State<DesktopShell> {
                   width: 34,
                   height: 34,
                   decoration: BoxDecoration(
-                    color: AppColors.amber,
+                    color: AppColors.brand,
                     borderRadius: BorderRadius.circular(9),
                   ),
                   child: const Icon(Icons.bolt,
@@ -161,12 +161,12 @@ class _NavItemState extends State<_NavItem> {
   @override
   Widget build(BuildContext context) {
     final bg = widget.active
-        ? AppColors.amber.withValues(alpha: 0.12)
+        ? AppColors.brand.withValues(alpha: 0.12)
         : _hovering
             ? AppColors.bgHover
             : Colors.transparent;
     final fg = widget.active
-        ? AppColors.amber
+        ? AppColors.brand
         : AppColors.textSecondary;
 
     return Padding(
@@ -184,7 +184,7 @@ class _NavItemState extends State<_NavItem> {
               color: bg,
               borderRadius: BorderRadius.circular(10),
               border: widget.active
-                  ? Border.all(color: AppColors.amber.withValues(alpha: 0.35))
+                  ? Border.all(color: AppColors.brand.withValues(alpha: 0.35))
                   : null,
             ),
             child: Row(
@@ -196,7 +196,7 @@ class _NavItemState extends State<_NavItem> {
                   height: widget.active ? 22 : 0,
                   margin: const EdgeInsets.only(left: 6),
                   decoration: BoxDecoration(
-                    color: AppColors.amber,
+                    color: AppColors.brand,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),

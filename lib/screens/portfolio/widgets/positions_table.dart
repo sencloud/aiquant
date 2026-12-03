@@ -85,7 +85,7 @@ class _PositionsTableState extends State<PositionsTable> {
       children: [
         Text(widget.title,
             style: TextStyle(
-                color: AppColors.amber,
+                color: AppColors.brand,
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.8)),
@@ -122,7 +122,7 @@ class _PositionsTableState extends State<PositionsTable> {
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
           border: Border.all(
-              color: active ? AppColors.amber : AppColors.borderDim),
+              color: active ? AppColors.brand : AppColors.borderDim),
           borderRadius: BorderRadius.circular(3),
         ),
         child: Row(
@@ -130,12 +130,12 @@ class _PositionsTableState extends State<PositionsTable> {
           children: [
             Text(label,
                 style: TextStyle(
-                    color: active ? AppColors.amber : AppColors.textTertiary,
+                    color: active ? AppColors.brand : AppColors.textTertiary,
                     fontSize: 10,
                     fontWeight: FontWeight.w700)),
             if (active)
               Icon(_desc ? Icons.arrow_drop_down : Icons.arrow_drop_up,
-                  size: 12, color: AppColors.amber),
+                  size: 12, color: AppColors.brand),
           ],
         ),
       ),

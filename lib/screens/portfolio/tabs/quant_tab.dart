@@ -228,7 +228,7 @@ class _QuantTabState extends State<QuantTab> {
             const SizedBox(height: 8),
             Row(
               children: [
-                _Legend(color: AppColors.amber, label: '滚动波动率（年化）'),
+                _Legend(color: AppColors.brand, label: '滚动波动率（年化）'),
                 const SizedBox(width: 12),
                 const _Legend(color: AppColors.info, label: '滚动 Sharpe'),
               ],
@@ -446,7 +446,7 @@ class _RollingChart extends StatelessWidget {
       lineBarsData: [
         LineChartBarData(
           spots: volSpots,
-          color: AppColors.amber,
+          color: AppColors.brand,
           isCurved: true,
           barWidth: 1.4,
           dotData: const FlDotData(show: false),
@@ -491,7 +491,7 @@ class _Title extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(text,
       style: TextStyle(
-          color: AppColors.amber,
+          color: AppColors.brand,
           fontSize: 12,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.6));

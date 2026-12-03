@@ -217,7 +217,7 @@ class _ParamsFormState extends State<ParamsForm> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            Icon(icon, size: 14, color: AppColors.amber),
+            Icon(icon, size: 14, color: AppColors.brand),
             const SizedBox(width: 6),
             Text(title,
                 style: TextStyle(
@@ -364,10 +364,10 @@ class _ParamsFormState extends State<ParamsForm> {
               ? null
               : () => widget.onRun(_buildParams()),
           style: FilledButton.styleFrom(
-            backgroundColor: AppColors.amber,
+            backgroundColor: AppColors.brand,
             foregroundColor: Colors.black,
             disabledBackgroundColor:
-                AppColors.amber.withValues(alpha: 0.4),
+                AppColors.brand.withValues(alpha: 0.4),
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10)),
           ),
@@ -402,7 +402,7 @@ class _ParamsFormState extends State<ParamsForm> {
         focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(8),
             borderSide: BorderSide(
-                color: AppColors.amber.withValues(alpha: 0.7))),
+                color: AppColors.brand.withValues(alpha: 0.7))),
         disabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(8),
             borderSide: BorderSide(color: AppColors.borderDim)),

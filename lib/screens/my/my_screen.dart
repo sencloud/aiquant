@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/api/auth_models.dart';
 import '../../core/auth/require_login.dart';
+import '../../core/config/features.dart';
 import '../../core/format/credit_fmt.dart';
 import '../../models/trade_review.dart';
 import '../../services/trade_review_repository.dart';
@@ -81,36 +82,42 @@ class _MyScreenState extends State<MyScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('账号与同步', style: AppType.title),
+              const Text('账号', style: AppType.title),
               const SizedBox(height: AppSpace.md),
               const _InfoLine(label: '登录状态', value: '已登录'),
               _InfoLine(label: '账号标识', value: _shortAccount(auth)),
-              _InfoLine(label: '复盘记录', value: '${reports.length} 份'),
-              _InfoLine(
-                label: '最近复盘',
-                value: reports.isEmpty
-                    ? '暂无'
-                    : formatTradeDate(reports.first.createdAt),
-              ),
+              if (kShowTradeReview) ...[
+                _InfoLine(label: '复盘记录', value: '${reports.length} 份'),
+                _InfoLine(
+                  label: '最近复盘',
+                  value: reports.isEmpty
+                      ? '暂无'
+                      : formatTradeDate(reports.first.createdAt),
+                ),
+              ],
               const SizedBox(height: AppSpace.md),
               Text(
-                '登录同一账号后，手机和电脑看到的复盘报告保持一致。'
-                '上传的截图只用于当次识别，不会保存。',
+                kShowTradeReview
+                    ? '登录同一账号后，手机和电脑看到的复盘报告保持一致。'
+                        '上传的截图只用于当次识别，不会保存。'
+                    : '登录用于账号体系与会员权益；盘感战绩只存在本机，不跟账号走。',
                 style: AppType.caption.copyWith(
                   color: AppColors.textSecondary,
                   height: 1.65,
                 ),
               ),
               const SizedBox(height: AppSpace.lg),
-              WkPrimaryButton(
-                label: '同步到云端',
-                icon: Icons.cloud_sync_outlined,
-                onPressed: () async {
-                  Navigator.of(sheetContext).pop();
-                  await _syncNow();
-                },
-              ),
-              const SizedBox(height: AppSpace.sm),
+              if (kShowTradeReview) ...[
+                WkPrimaryButton(
+                  label: '同步到云端',
+                  icon: Icons.cloud_sync_outlined,
+                  onPressed: () async {
+                    Navigator.of(sheetContext).pop();
+                    await _syncNow();
+                  },
+                ),
+                const SizedBox(height: AppSpace.sm),
+              ],
               TextButton(
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.danger,
@@ -182,7 +189,7 @@ class _MyScreenState extends State<MyScreen> {
               final reports = store.reports;
               final latest = reports.isEmpty ? null : reports.first;
               return RefreshIndicator(
-                color: AppColors.amber,
+                color: AppColors.brand,
                 backgroundColor: AppColors.bgSurface,
                 onRefresh: _refresh,
                 child: ListView(
@@ -202,18 +209,20 @@ class _MyScreenState extends State<MyScreen> {
                     const _MyGroupGap(),
                     _MyGroup(
                       children: [
-                        _MyRow(
-                          key: const ValueKey('my-recent-review'),
+                        if (kShowTradeReview)
+                          _MyRow(
+                            key: const ValueKey('my-recent-review'),
                           icon: Icons.auto_graph_rounded,
-                          iconColor: AppColors.amber,
+                          iconColor: AppColors.brand,
                           title: '最近复盘',
                           value: latest?.title ?? '暂无',
                           onTap: latest == null
                               ? _openHistory
                               : () => _openReview(latest),
                         ),
-                        _MyRow(
-                          key: const ValueKey('my-trade-history'),
+                        if (kShowTradeReview)
+                          _MyRow(
+                            key: const ValueKey('my-trade-history'),
                           icon: Icons.receipt_long_outlined,
                           iconColor: const Color(0xFF576B95),
                           title: '交易记录',
@@ -280,8 +289,11 @@ class _MyScreenState extends State<MyScreen> {
   }
 
   static String _accountCaption(AuthState auth) {
-    if (!auth.isAuthenticated) return '未登录 · 点击登录后同步';
-    return '喜爱账号 ${_shortAccount(auth)} · 云端同步';
+    if (!auth.isAuthenticated) {
+      return kShowTradeReview ? '未登录 · 点击登录后同步' : '未登录 · 点击登录';
+    }
+    final account = '喜爱账号 ${_shortAccount(auth)}';
+    return kShowTradeReview ? '$account · 云端同步' : account;
   }
 }
 
@@ -359,8 +371,10 @@ class _ProfileHeader extends StatelessWidget {
                           color: AppColors.textSecondary,
                         ),
                       ),
-                      const SizedBox(height: AppSpace.sm),
-                      _StatusTag(label: status, warning: syncError != null),
+                      if (kShowTradeReview) ...[
+                        const SizedBox(height: AppSpace.sm),
+                        _StatusTag(label: status, warning: syncError != null),
+                      ],
                     ],
                   ),
                 ),
@@ -387,8 +401,8 @@ class _StatusTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = warning ? AppColors.warning : AppColors.amberDim;
-    final background = warning ? const Color(0xFFFFF1E1) : AppColors.accentSoft;
+    final color = warning ? AppColors.warning : AppColors.brandDeep;
+    final background = warning ? const Color(0xFFFFF1E1) : AppColors.brandSoft;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(

@@ -125,13 +125,13 @@ class _PaChartPainter extends CustomPainter {
       );
       canvas.drawRect(
         band,
-        Paint()..color = AppColors.accentSoft.withValues(alpha: 0.55),
+        Paint()..color = AppColors.brandSoft.withValues(alpha: 0.55),
       );
       canvas.drawLine(
         Offset(startX, _topPad - 6),
         Offset(startX, _topPad + plotH + 6),
         Paint()
-          ..color = AppColors.amber.withValues(alpha: 0.45)
+          ..color = AppColors.brand.withValues(alpha: 0.45)
           ..strokeWidth = 0.8,
       );
     }
@@ -171,7 +171,7 @@ class _PaChartPainter extends CustomPainter {
         Offset(qx, yOf(bars[markerIndex].close)),
         5.5,
         Paint()
-          ..color = AppColors.amber
+          ..color = AppColors.brand
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.4,
       );
@@ -180,7 +180,7 @@ class _PaChartPainter extends CustomPainter {
         ..lineTo(qx - 3.5, qTop - 6)
         ..lineTo(qx + 3.5, qTop - 6)
         ..close();
-      canvas.drawPath(arrow, Paint()..color = AppColors.amber);
+      canvas.drawPath(arrow, Paint()..color = AppColors.brand);
     }
 
     // 底部一行小字：提醒这段行情没有名字也没有日期。

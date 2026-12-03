@@ -319,7 +319,7 @@ class _CatchRow extends StatelessWidget {
                             AppType.body.copyWith(fontWeight: FontWeight.w600)),
                     if (c.released) ...[
                       const SizedBox(width: AppSpace.sm),
-                      WkTag('放流', tone: AppColors.amber, filled: true),
+                      WkTag('放流', tone: AppColors.brand, filled: true),
                     ],
                   ]),
                   const SizedBox(height: 3),
@@ -417,10 +417,10 @@ class _Thumb extends StatelessWidget {
       width: 48,
       height: 48,
       decoration: BoxDecoration(
-        color: AppColors.accentSoft,
+        color: AppColors.brandSoft,
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
-      child: Icon(Icons.set_meal_rounded, color: AppColors.amber, size: 24),
+      child: Icon(Icons.set_meal_rounded, color: AppColors.brand, size: 24),
     );
     if (!item.hasPhoto) return box;
     return ClipRRect(

@@ -186,7 +186,7 @@ class WkRow extends StatelessWidget {
                   size: 22,
                   color: destructive
                       ? AppColors.danger
-                      : (iconColor ?? AppColors.amber)),
+                      : (iconColor ?? AppColors.brand)),
               const SizedBox(width: AppSpace.md),
             ],
             Expanded(
@@ -255,10 +255,10 @@ class WkPrimaryButton extends StatelessWidget {
       child: FilledButton(
         onPressed: enabled ? onPressed : null,
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.amber,
+          backgroundColor: AppColors.brand,
           foregroundColor: AppColors.onAccent,
-          disabledBackgroundColor: AppColors.accentSoft,
-          disabledForegroundColor: AppColors.amberDim,
+          disabledBackgroundColor: AppColors.brandSoft,
+          disabledForegroundColor: AppColors.brandDeep,
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppRadius.md)),
           textStyle: const TextStyle(

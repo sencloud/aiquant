@@ -137,7 +137,7 @@ class _StrategyScreenState extends State<StrategyScreen> {
     }
     if (data == null || index == null) {
       return RefreshIndicator(
-        color: AppColors.amber,
+        color: AppColors.brand,
         onRefresh: () => _load(force: true),
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.xl),
@@ -165,7 +165,7 @@ class _StrategyScreenState extends State<StrategyScreen> {
     return Stack(
       children: [
         RefreshIndicator(
-          color: AppColors.amber,
+          color: AppColors.brand,
           onRefresh: () => _load(force: true),
           child: SingleChildScrollView(
             controller: _scroll,
@@ -308,7 +308,7 @@ class _StrategyScreenState extends State<StrategyScreen> {
           ),
           EntryRow(
             icon: Icons.hourglass_top_rounded,
-            color: AppColors.amber,
+            color: AppColors.brand,
             title: '仍在验证',
             value: '${index.pending.length}',
             onTap: () => _openList(

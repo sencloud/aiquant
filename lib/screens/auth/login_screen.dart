@@ -295,7 +295,7 @@ class _LoginScreenState extends State<LoginScreen> {
           child: TextButton(
             onPressed: canSend ? _sendCode : null,
             style: TextButton.styleFrom(
-              foregroundColor: AppColors.amber,
+              foregroundColor: AppColors.brand,
               disabledForegroundColor: AppColors.textTertiary,
               padding: const EdgeInsets.symmetric(horizontal: 8),
               minimumSize: const Size(0, 0),
@@ -338,7 +338,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(color: AppColors.amber, width: 1.5),
+        borderSide: BorderSide(color: AppColors.brand, width: 1.5),
       ),
       disabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
@@ -401,7 +401,7 @@ class _LoginButton extends StatelessWidget {
       height: 48,
       child: ElevatedButton(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.amber,
+          backgroundColor: AppColors.brand,
           // 白字压墨金 5.4:1，够正文门槛；黑字只有 5.4 但会显得"按钮没上色"。
           foregroundColor: AppColors.onAccent,
           disabledBackgroundColor: AppColors.borderMed,

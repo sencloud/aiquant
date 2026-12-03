@@ -111,10 +111,10 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
             margin: const EdgeInsets.symmetric(horizontal: 4),
             padding: const EdgeInsets.symmetric(vertical: 10),
             decoration: BoxDecoration(
-              color: active ? AppColors.amber : AppColors.bgRaised,
+              color: active ? AppColors.brand : AppColors.bgRaised,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                  color: active ? AppColors.amber : AppColors.borderDim),
+                  color: active ? AppColors.brand : AppColors.borderDim),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -184,7 +184,7 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
               child: ColoredBox(
                 color: const Color(0x66000000),
                 child: Center(
-                  child: CircularProgressIndicator(color: AppColors.amber),
+                  child: CircularProgressIndicator(color: AppColors.brand),
                 ),
               ),
             ),
@@ -195,7 +195,7 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: FilledButton.icon(
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.amber,
+              backgroundColor: AppColors.brand,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(

@@ -356,7 +356,7 @@ class MessageBubble extends StatelessWidget {
         blockquoteDecoration: BoxDecoration(
           color: AppColors.bgRaised,
           border: Border(
-            left: BorderSide(color: AppColors.amber, width: 3),
+            left: BorderSide(color: AppColors.brand, width: 3),
           ),
         ),
         tableHead: TextStyle(
@@ -611,7 +611,7 @@ class _MessageActionsBarState extends State<_MessageActionsBar> {
   Widget _promoOption(
       BuildContext ctx, String label, IconData icon, String value) {
     return ListTile(
-      leading: Icon(icon, color: AppColors.amber, size: 20),
+      leading: Icon(icon, color: AppColors.brand, size: 20),
       title: Text(label,
           style: TextStyle(
               color: AppColors.textPrimary,
@@ -876,7 +876,7 @@ class _ActionIcon extends StatelessWidget {
           child: Icon(
             icon,
             size: 19,
-            color: active ? AppColors.amber : AppColors.textSecondary,
+            color: active ? AppColors.brand : AppColors.textSecondary,
           ),
         ),
       ),
@@ -970,7 +970,7 @@ class _SourcesSheet extends StatelessWidget {
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.article_outlined,
-                    size: 18, color: AppColors.amber),
+                    size: 18, color: AppColors.brand),
                 title: Text(s.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -1239,7 +1239,7 @@ class _BlinkingCursorState extends State<_BlinkingCursor>
         width: 8,
         height: 12,
         decoration: BoxDecoration(
-          color: AppColors.amber,
+          color: AppColors.brand,
           borderRadius: BorderRadius.circular(1.5),
         ),
       ),

@@ -6,17 +6,16 @@ import 'package:flutter/services.dart' show rootBundle;
 import '../core/storage/hive_setup.dart' show prefsBox;
 import '../models/price_action.dart';
 
-/// 盘感练习的关卡仓库 + 本地进度。
+/// 盘感对战的关卡仓库 + 本机战绩。
 ///
-/// 关卡数据随包打进来（288 KB），不联网：24 关都是脱敏后的历史行情，
-/// 每次启动解析一次就缓存住；进度写在 Hive 的偏好箱里，换账号不动它
-/// —— 盘感是练给自己的，和登录账号无关。
+/// 关卡随包离线（约 2 MB：日线 + 60 分钟线 + 宏观 + 新闻），不联网、不查账号。
+/// 战绩与段位积分写在 Hive 的偏好箱里，换账号不影响。
 class PriceActionStore extends ChangeNotifier {
   PriceActionStore._();
   static final PriceActionStore instance = PriceActionStore._();
 
-  static const assetPath = 'assets/price_action/levels_v1.json';
-  static const _progressKey = 'price_action.progress.v1';
+  static const assetPath = 'assets/price_action/levels_v2.json';
+  static const _progressKey = 'price_action.progress.v2';
 
   List<PaLevel>? _levels;
   bool _loading = false;
@@ -29,7 +28,6 @@ class PriceActionStore extends ChangeNotifier {
   PaProgress get progress => _progress;
   bool get ready => (_levels?.isNotEmpty ?? false);
 
-  /// 下一关：第一关没通关的；全通了就回到最差的一关重新练。
   PaLevel? get nextLevel {
     if (!ready) return null;
     for (final level in levels) {
@@ -39,6 +37,18 @@ class PriceActionStore extends ChangeNotifier {
   }
 
   int get clearedCount => _progress.cleared.length;
+
+  /// 段位（按累计积分）。
+  PaRank get rank => PaRank.of(_progress.rankPoints);
+
+  String get rankLabel => PaRank.tierLabel(rank, _progress.rankPoints);
+
+  /// 离下一段还差多少分；已到王者返回 null。
+  (PaRank, int)? get nextRank {
+    final next = PaRank.next(rank);
+    if (next == null) return null;
+    return (next, (next.floor - _progress.rankPoints).clamp(0, next.floor));
+  }
 
   Future<void> load() async {
     if (ready || _loading) return;
@@ -59,7 +69,6 @@ class PriceActionStore extends ChangeNotifier {
     }
   }
 
-  /// 记一场：写最高分、通关标记、战绩与连胜。
   Future<void> record(PaSessionScore score) async {
     final id = score.level.id;
     final next = _progress.copyWith(
@@ -75,6 +84,8 @@ class PriceActionStore extends ChangeNotifier {
         _progress.bestStreak,
         score.verdict == PaVerdict.win ? _progress.streak + 1 : 0,
       ),
+      rankPoints: _progress.rankPoints + score.rankPoints,
+      totalR: _progress.totalR + score.myR,
     );
     _progress = next;
     notifyListeners();
@@ -100,30 +111,50 @@ class PriceActionStore extends ChangeNotifier {
         PaLevel(
           id: level['id'] as String,
           title: level['title'] as String,
-          bars: [
-            for (final bar in (level['bars'] as List).cast<List>())
-              PaBar(
-                open: (bar[0] as num).toDouble(),
-                high: (bar[1] as num).toDouble(),
-                low: (bar[2] as num).toDouble(),
-                close: (bar[3] as num).toDouble(),
-                volume: (bar[4] as num).toInt(),
-              ),
+          meta: PaMeta.fromJson(
+            (level['meta'] as Map?)?.cast<String, dynamic>() ?? const {},
+          ),
+          bars: _bars(level['bars'] as List),
+          mins: [
+            for (final day in (level['mins'] as List? ?? const []))
+              _bars(day as List),
           ],
           rounds: [
-            for (final round in (level['rounds'] as List).cast<Map<String, dynamic>>())
+            for (final r in (level['rounds'] as List).cast<Map<String, dynamic>>())
               PaRound(
-                pivot: (round['pivot'] as num).toInt(),
-                move: PaMove.parse(round['answer'] as String),
-                ret: (round['ret'] as num).toDouble(),
-                kind: round['kind'] as String,
-                note: round['note'] as String,
-                ai: _choice(round['ai'] as String),
+                pivot: (r['pivot'] as num).toInt(),
+                move: PaMove.parse(r['answer'] as String),
+                ret: (r['ret'] as num).toDouble(),
+                kind: r['kind'] as String,
+                note: r['note'] as String,
+                ai: _choice(r['ai'] as String),
+                macro: PaMacro.fromJson(
+                  (r['macro'] as Map?)?.cast<String, dynamic>(),
+                ),
+                news: [
+                  for (final n in (r['news'] as List? ?? const []))
+                    PaNewsItem(
+                      when: (n as Map)['t'] as String? ?? 'D-1',
+                      title: n['title'] as String? ?? '',
+                      src: n['src'] as String? ?? '',
+                    ),
+                ],
               ),
           ],
         ),
     ];
   }
+
+  static List<PaBar> _bars(List raw) => [
+        for (final b in raw.cast<List>())
+          PaBar(
+            open: (b[0] as num).toDouble(),
+            high: (b[1] as num).toDouble(),
+            low: (b[2] as num).toDouble(),
+            close: (b[3] as num).toDouble(),
+            volume: (b[4] as num).toInt(),
+          ),
+      ];
 
   static PaChoice _choice(String raw) => switch (raw) {
         'up' => PaChoice.up,
@@ -138,7 +169,6 @@ class PriceActionStore extends ChangeNotifier {
         return PaProgress.fromJson(jsonDecode(raw) as Map<String, dynamic>);
       }
     } catch (error, stack) {
-      // 进度坏了不该挡住玩：按空白进度重新开始，下一次保存自然覆盖。
       debugPrint('price action progress read failed: $error\n$stack');
     }
     return PaProgress.empty();
@@ -154,7 +184,7 @@ class PriceActionStore extends ChangeNotifier {
   }
 }
 
-/// 本地进度：哪关通了、每关最高分、总战绩和连胜。
+/// 本机战绩：通关、最高分、胜负、连胜、段位积分、累计 R。
 class PaProgress {
   const PaProgress({
     required this.cleared,
@@ -163,6 +193,8 @@ class PaProgress {
     required this.wins,
     required this.streak,
     required this.bestStreak,
+    required this.rankPoints,
+    required this.totalR,
   });
 
   factory PaProgress.empty() => const PaProgress(
@@ -172,18 +204,22 @@ class PaProgress {
         wins: 0,
         streak: 0,
         bestStreak: 0,
+        rankPoints: 0,
+        totalR: 0,
       );
 
   factory PaProgress.fromJson(Map<String, dynamic> json) => PaProgress(
         cleared: {...(json['cleared'] as List? ?? const []).cast<String>()},
         bestScores: {
-          for (final entry in (json['best'] as Map? ?? const {}).entries)
-            entry.key as String: (entry.value as num).toInt(),
+          for (final e in (json['best'] as Map? ?? const {}).entries)
+            e.key as String: (e.value as num).toInt(),
         },
         plays: (json['plays'] as num? ?? 0).toInt(),
         wins: (json['wins'] as num? ?? 0).toInt(),
         streak: (json['streak'] as num? ?? 0).toInt(),
         bestStreak: (json['bestStreak'] as num? ?? 0).toInt(),
+        rankPoints: (json['rankPoints'] as num? ?? 0).toInt(),
+        totalR: (json['totalR'] as num? ?? 0).toDouble(),
       );
 
   final Set<String> cleared;
@@ -192,14 +228,24 @@ class PaProgress {
   final int wins;
   final int streak;
   final int bestStreak;
+  final int rankPoints;
+  final double totalR;
 
   int get losses => (plays - wins).clamp(0, plays);
 
   int? bestScoreOf(String levelId) => bestScores[levelId];
 
-  int get topScore => bestScores.isEmpty
-      ? 0
-      : bestScores.values.reduce((a, b) => a > b ? a : b);
+  int get topScore =>
+      bestScores.isEmpty ? 0 : bestScores.values.reduce((a, b) => a > b ? a : b);
+
+  int get winRate => plays == 0 ? 0 : (wins / plays * 100).round();
+
+  /// 关卡星级：按最高盘感分换算。
+  int starsOf(String levelId) {
+    final best = bestScores[levelId];
+    if (best == null) return 0;
+    return best >= 88 ? 3 : (best >= 75 ? 2 : (best >= 60 ? 1 : 0));
+  }
 
   PaProgress copyWith({
     Set<String>? cleared,
@@ -208,6 +254,8 @@ class PaProgress {
     int? wins,
     int? streak,
     int? bestStreak,
+    int? rankPoints,
+    double? totalR,
   }) =>
       PaProgress(
         cleared: cleared ?? this.cleared,
@@ -216,6 +264,8 @@ class PaProgress {
         wins: wins ?? this.wins,
         streak: streak ?? this.streak,
         bestStreak: bestStreak ?? this.bestStreak,
+        rankPoints: rankPoints ?? this.rankPoints,
+        totalR: totalR ?? this.totalR,
       );
 
   Map<String, dynamic> toJson() => {
@@ -225,5 +275,7 @@ class PaProgress {
         'wins': wins,
         'streak': streak,
         'bestStreak': bestStreak,
+        'rankPoints': rankPoints,
+        'totalR': totalR,
       };
 }

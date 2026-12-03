@@ -31,7 +31,7 @@ class _ShellWalletScreenState extends State<ShellWalletScreen> {
       child: Scaffold(
         appBar: AppBar(title: const Text('螺壳钱包')),
         body: RefreshIndicator(
-          color: AppColors.amber,
+          color: AppColors.brand,
           onRefresh: () => context.read<NautilusState>().refreshWallet(),
           child: Column(
             children: [
@@ -42,7 +42,7 @@ class _ShellWalletScreenState extends State<ShellWalletScreen> {
                 width: double.infinity,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [AppColors.amber, AppColors.amberDim],
+                    colors: [AppColors.brand, AppColors.brandDeep],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
@@ -97,9 +97,9 @@ class _ShellWalletScreenState extends State<ShellWalletScreen> {
               ),
               const SizedBox(height: 8),
               TabBar(
-                labelColor: AppColors.amber,
+                labelColor: AppColors.brand,
                 unselectedLabelColor: AppColors.textTertiary,
-                indicatorColor: AppColors.amber,
+                indicatorColor: AppColors.brand,
                 labelStyle: const TextStyle(
                     fontSize: 12, fontWeight: FontWeight.w800),
                 tabs: const [Tab(text: '我的下注'), Tab(text: '螺壳流水')],

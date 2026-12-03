@@ -53,10 +53,10 @@ class LocationExplainerSheet extends StatelessWidget {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: AppColors.accentSoft,
+                  color: AppColors.brandSoft,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
-                child: Icon(icon, size: 18, color: AppColors.amber),
+                child: Icon(icon, size: 18, color: AppColors.brand),
               ),
               const SizedBox(width: AppSpace.md),
               Expanded(

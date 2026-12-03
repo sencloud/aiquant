@@ -84,7 +84,7 @@ class DingTaskList extends StatelessWidget {
                     ),
                     Switch(
                       value: t.enabled,
-                      activeThumbColor: AppColors.amber,
+                      activeThumbColor: AppColors.brand,
                       onChanged: (v) =>
                           context.read<DingState>().setEnabled(t, v),
                     ),
@@ -112,7 +112,7 @@ class DingTaskList extends StatelessWidget {
                             _stamp('上次 ${df.format(t.lastRunAt!)}'),
                           if (t.enabled && t.nextRunAt != null)
                             _stamp('下次 ${df.format(t.nextRunAt!)}',
-                                color: AppColors.amber),
+                                color: AppColors.brand),
                           if (running) _stamp('执行中…', color: AppColors.info),
                         ],
                       ),
@@ -124,7 +124,7 @@ class DingTaskList extends StatelessWidget {
                               width: 14,
                               height: 14,
                               child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: AppColors.amber))
+                                  strokeWidth: 2, color: AppColors.brand))
                           : const Icon(Icons.play_arrow, size: 18),
                       onPressed:
                           running ? null : () => _runNow(context, t),

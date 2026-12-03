@@ -279,7 +279,7 @@ class _ShortTermFormState extends State<ShortTermForm> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            Icon(icon, size: 14, color: AppColors.amber),
+            Icon(icon, size: 14, color: AppColors.brand),
             const SizedBox(width: 6),
             Text(title,
                 style: TextStyle(
@@ -425,10 +425,10 @@ class _ShortTermFormState extends State<ShortTermForm> {
               ? null
               : () => widget.onRun(_buildConfig()),
           style: FilledButton.styleFrom(
-            backgroundColor: AppColors.amber,
+            backgroundColor: AppColors.brand,
             foregroundColor: Colors.black,
             disabledBackgroundColor:
-                AppColors.amber.withValues(alpha: 0.4),
+                AppColors.brand.withValues(alpha: 0.4),
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10)),
           ),
@@ -463,7 +463,7 @@ class _ShortTermFormState extends State<ShortTermForm> {
         focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(8),
             borderSide: BorderSide(
-                color: AppColors.amber.withValues(alpha: 0.7))),
+                color: AppColors.brand.withValues(alpha: 0.7))),
         disabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(8),
             borderSide: BorderSide(color: AppColors.borderDim)),

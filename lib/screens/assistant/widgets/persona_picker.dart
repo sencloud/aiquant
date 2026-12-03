@@ -141,13 +141,13 @@ class _PersonaTile extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: AppColors.amber.withValues(alpha: 0.14),
+                    color: AppColors.brand.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
                   child: Text(
                     '当前',
                     style: AppType.micro.copyWith(
-                      color: AppColors.amber,
+                      color: AppColors.brand,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -156,7 +156,7 @@ class _PersonaTile extends StatelessWidget {
                 Icon(
                   Icons.check_rounded,
                   size: 20,
-                  color: AppColors.amber,
+                  color: AppColors.brand,
                 ),
               ],
             ],

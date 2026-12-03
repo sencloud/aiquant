@@ -72,7 +72,7 @@ class _InviteScreenState extends State<InviteScreen> {
       body: info == null
           ? Center(
               child: CircularProgressIndicator(
-                  color: AppColors.amber, strokeWidth: 2))
+                  color: AppColors.brand, strokeWidth: 2))
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               children: [
@@ -81,7 +81,7 @@ class _InviteScreenState extends State<InviteScreen> {
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [AppColors.amber, AppColors.amberDim],
+                      colors: [AppColors.brand, AppColors.brandDeep],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -131,7 +131,7 @@ class _InviteScreenState extends State<InviteScreen> {
                                   _share(info.code, info.rewardEach),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.black,
-                                foregroundColor: AppColors.amber,
+                                foregroundColor: AppColors.brand,
                               ),
                               icon: const Icon(Icons.ios_share, size: 14),
                               label: const Text('分享'),
@@ -165,7 +165,7 @@ class _InviteScreenState extends State<InviteScreen> {
                 if (!info.redeemed) ...[
                   Text('填写好友的邀请码',
                       style: TextStyle(
-                          color: AppColors.amber,
+                          color: AppColors.brand,
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 1.0)),

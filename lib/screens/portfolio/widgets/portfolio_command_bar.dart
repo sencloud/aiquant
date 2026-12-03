@@ -40,20 +40,20 @@ class PortfolioCommandBar extends StatelessWidget {
           IconButton(
             tooltip: '新建组合',
             icon: Icon(Icons.create_new_folder_outlined,
-                color: AppColors.amber, size: 18),
+                color: AppColors.brand, size: 18),
             onPressed: onCreate,
           ),
           IconButton(
             tooltip: '添加品种',
             icon: Icon(Icons.playlist_add,
-                color: AppColors.amber, size: 18),
+                color: AppColors.brand, size: 18),
             onPressed: onAddAsset,
           ),
           if (onImportScreenshot != null)
             IconButton(
               tooltip: '券商截图导入',
               icon: Icon(Icons.add_photo_alternate_outlined,
-                  color: AppColors.amber, size: 18),
+                  color: AppColors.brand, size: 18),
               onPressed: onImportScreenshot,
             ),
           IconButton(
@@ -89,11 +89,11 @@ class PortfolioCommandBar extends StatelessWidget {
           child: Row(
             children: [
               Icon(Icons.folder_open,
-                  color: AppColors.amber, size: 16),
+                  color: AppColors.brand, size: 16),
               const SizedBox(width: 8),
               if (active?.isManaged ?? false) ...[
                 Icon(Icons.lock_outline,
-                    color: AppColors.amber, size: 12),
+                    color: AppColors.brand, size: 12),
                 const SizedBox(width: 4),
               ],
               Expanded(
@@ -130,7 +130,7 @@ class PortfolioCommandBar extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Text('选择组合',
                   style: TextStyle(
-                      color: AppColors.amber,
+                      color: AppColors.brand,
                       fontSize: 13,
                       fontWeight: FontWeight.w800)),
             ),
@@ -143,7 +143,7 @@ class PortfolioCommandBar extends StatelessWidget {
                         color: AppColors.textPrimary, fontSize: 13)),
                 leading: p.isManaged
                     ? Icon(Icons.account_balance_wallet_rounded,
-                        color: AppColors.amber, size: 18)
+                        color: AppColors.brand, size: 18)
                     : null,
                 subtitle: Text(
                     p.isManaged
@@ -152,7 +152,7 @@ class PortfolioCommandBar extends StatelessWidget {
                     style: TextStyle(
                         color: AppColors.textTertiary, fontSize: 11)),
                 trailing: p.id == ps.activeId
-                    ? Icon(Icons.check, color: AppColors.amber)
+                    ? Icon(Icons.check, color: AppColors.brand)
                     : null,
                 onTap: () {
                   ps.selectPortfolio(p.id);

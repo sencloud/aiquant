@@ -25,7 +25,7 @@ class _PortfolioCompareScreenState extends State<PortfolioCompareScreen> {
   static const _windowDays = 252;
   // getter：品牌色是运行时字段（随主题换色），不能在首次访问时冻结。
   static List<Color> get _palette => [
-    AppColors.amber,
+    AppColors.brand,
     AppColors.info,
     AppColors.positive,
     AppColors.negative,
@@ -432,7 +432,7 @@ class _Title extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(text,
       style: TextStyle(
-          color: AppColors.amber,
+          color: AppColors.brand,
           fontSize: 12,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.6));

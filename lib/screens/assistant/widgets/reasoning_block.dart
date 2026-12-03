@@ -44,14 +44,14 @@ class _ReasoningBlockState extends State<ReasoningBlock> {
               child: Row(
                 children: [
                   Icon(Icons.psychology_outlined,
-                      size: 12, color: AppColors.amber),
+                      size: 12, color: AppColors.brand),
                   const SizedBox(width: 4),
                   Text(
                     '深度推理',
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.amber,
+                      color: AppColors.brand,
                       letterSpacing: 0.6,
                     ),
                   ),

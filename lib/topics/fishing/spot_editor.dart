@@ -170,7 +170,7 @@ class _SpotEditorState extends State<_SpotEditor> {
                         key: const Key('spot-use-here'),
                         tooltip: '用我的位置',
                         icon: Icon(Icons.my_location_rounded,
-                            color: AppColors.amber),
+                            color: AppColors.brand),
                         onPressed: _useHere,
                       ),
               ),

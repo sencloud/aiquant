@@ -89,7 +89,7 @@ class _NautilusScreenState extends State<NautilusScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Image.asset('assets/branding/nautilus.png',
-                width: 18, height: 18, color: AppColors.amber),
+                width: 18, height: 18, color: AppColors.brand),
             const SizedBox(width: 8),
             const Text('鹦鹉螺'),
           ],
@@ -116,7 +116,7 @@ class _NautilusScreenState extends State<NautilusScreen> {
                       Text(
                         '${n.balance}',
                         style: TextStyle(
-                          color: AppColors.amber,
+                          color: AppColors.brand,
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
                         ),
@@ -135,7 +135,7 @@ class _NautilusScreenState extends State<NautilusScreen> {
           IconButton(
             tooltip: '邀请好友赚螺壳',
             icon: const Icon(Icons.card_giftcard, size: 18),
-            color: AppColors.amber,
+            color: AppColors.brand,
             onPressed: _openInvite,
           ),
         ],
@@ -162,11 +162,11 @@ class _NautilusScreenState extends State<NautilusScreen> {
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
-                    selectedColor: AppColors.amber,
+                    selectedColor: AppColors.brand,
                     backgroundColor: AppColors.bgRaised,
                     side: BorderSide(
                         color:
-                            active ? AppColors.amber : AppColors.borderDim),
+                            active ? AppColors.brand : AppColors.borderDim),
                     showCheckmark: false,
                   ),
                 );
@@ -176,7 +176,7 @@ class _NautilusScreenState extends State<NautilusScreen> {
           _subFilterRow(cat),
           Expanded(
             child: RefreshIndicator(
-              color: AppColors.amber,
+              color: AppColors.brand,
               onRefresh: () async {
                 final st = context.read<NautilusState>();
                 await st.refreshMarkets();
@@ -188,7 +188,7 @@ class _NautilusScreenState extends State<NautilusScreen> {
               child: n.loadingMarkets && markets.isEmpty
                   ? Center(
                       child: CircularProgressIndicator(
-                          color: AppColors.amber, strokeWidth: 2))
+                          color: AppColors.brand, strokeWidth: 2))
                   : markets.isEmpty
                       ? _emptyView()
                       : ListView.builder(
@@ -217,7 +217,7 @@ class _NautilusScreenState extends State<NautilusScreen> {
             padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [AppColors.amber, AppColors.amberDim],
+                colors: [AppColors.brand, AppColors.brandDeep],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -268,7 +268,7 @@ class _NautilusScreenState extends State<NautilusScreen> {
           decoration: BoxDecoration(
             color: AppColors.bgSurface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.amber.withValues(alpha: 0.5)),
+            border: Border.all(color: AppColors.brand.withValues(alpha: 0.5)),
           ),
           child: Row(
             children: [
@@ -292,7 +292,7 @@ class _NautilusScreenState extends State<NautilusScreen> {
                 ),
               ),
               Icon(Icons.chevron_right,
-                  size: 20, color: AppColors.amber),
+                  size: 20, color: AppColors.brand),
             ],
           ),
         ),
@@ -319,14 +319,14 @@ class _NautilusScreenState extends State<NautilusScreen> {
               selected: active,
               onSelected: (_) => setState(() => _sub = keys[i]),
               labelStyle: TextStyle(
-                color: active ? AppColors.amber : AppColors.textTertiary,
+                color: active ? AppColors.brand : AppColors.textTertiary,
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
               ),
-              selectedColor: AppColors.amber.withValues(alpha: 0.16),
+              selectedColor: AppColors.brand.withValues(alpha: 0.16),
               backgroundColor: AppColors.bgSurface,
               side: BorderSide(
-                  color: active ? AppColors.amber : AppColors.borderDim),
+                  color: active ? AppColors.brand : AppColors.borderDim),
               showCheckmark: false,
               visualDensity: VisualDensity.compact,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -394,7 +394,7 @@ class _ShellIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Image.asset('assets/branding/nautilus.png',
-        width: size, height: size, color: AppColors.amber);
+        width: size, height: size, color: AppColors.brand);
   }
 }
 
@@ -509,7 +509,7 @@ class MarketStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, color) = market.isOpen
-        ? ('进行中', AppColors.amber)
+        ? ('进行中', AppColors.brand)
         : market.isSettled
             ? ('已结算', AppColors.info)
             : market.isCancelled
@@ -545,7 +545,7 @@ class OptionPoolBar extends StatelessWidget {
         market.isSettled && market.resolvedOptionId == option.id;
     final barColor = isWinner
         ? AppColors.positive
-        : (option.idx == 0 ? AppColors.amber : AppColors.info);
+        : (option.idx == 0 ? AppColors.brand : AppColors.info);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

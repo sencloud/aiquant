@@ -143,7 +143,7 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(Icons.inbox_outlined,
-                  color: AppColors.amber, size: 56),
+                  color: AppColors.brand, size: 56),
               const SizedBox(height: 16),
               Text('还没有任何组合',
                   style: TextStyle(
@@ -231,8 +231,8 @@ class _PortfolioTabBar extends StatelessWidget {
       color: AppColors.bgSurface,
       child: TabBar(
         isScrollable: true,
-        indicatorColor: AppColors.amber,
-        labelColor: AppColors.amber,
+        indicatorColor: AppColors.brand,
+        labelColor: AppColors.brand,
         unselectedLabelColor: AppColors.textSecondary,
         labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
         unselectedLabelStyle: const TextStyle(fontSize: 12),

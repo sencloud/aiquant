@@ -194,7 +194,7 @@ class _FishingMapState extends State<FishingMap> {
             widget.initial != null || widget.here != null ? 6000.0 : 60000.0,
         'showsUser': widget.here != null,
         'spots': _nativeSpots(),
-        'tint': AppColors.amber.toARGB32(),
+        'tint': AppColors.brand.toARGB32(),
       },
       gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
         Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
@@ -322,7 +322,7 @@ class _Pin extends StatelessWidget {
             width: 26,
             height: 26,
             decoration: BoxDecoration(
-              color: AppColors.amber,
+              color: AppColors.brand,
               shape: BoxShape.circle,
               border: Border.all(color: Colors.white, width: 2),
             ),

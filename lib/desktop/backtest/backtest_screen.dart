@@ -325,19 +325,19 @@ class _BacktestScreenState extends State<BacktestScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           decoration: BoxDecoration(
             color: active
-                ? AppColors.amber.withValues(alpha: 0.15)
+                ? AppColors.brand.withValues(alpha: 0.15)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: active
-                  ? AppColors.amber.withValues(alpha: 0.5)
+                  ? AppColors.brand.withValues(alpha: 0.5)
                   : AppColors.borderDim,
             ),
           ),
           child: Text(
             label,
             style: TextStyle(
-              color: active ? AppColors.amber : AppColors.textSecondary,
+              color: active ? AppColors.brand : AppColors.textSecondary,
               fontSize: 12,
               fontWeight: active ? FontWeight.w700 : FontWeight.w500,
             ),

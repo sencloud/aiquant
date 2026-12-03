@@ -177,7 +177,7 @@ class _DingTaskEditorState extends State<DingTaskEditor> {
                   Expanded(
                     child: Text(isEdit ? '编辑定时任务' : '新建定时任务',
                         style: TextStyle(
-                            color: AppColors.amber,
+                            color: AppColors.brand,
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.6)),
@@ -222,7 +222,7 @@ class _DingTaskEditorState extends State<DingTaskEditor> {
                 children: [
                   Switch(
                     value: _enabled,
-                    activeThumbColor: AppColors.amber,
+                    activeThumbColor: AppColors.brand,
                     onChanged: (v) => setState(() => _enabled = v),
                   ),
                   const SizedBox(width: 6),
@@ -320,7 +320,7 @@ class _DingTaskEditorState extends State<DingTaskEditor> {
                       fontSize: 11,
                       fontWeight: FontWeight.w800)),
               selected: _freq == entry.$1,
-              selectedColor: AppColors.amber,
+              selectedColor: AppColors.brand,
               backgroundColor: AppColors.bgRaised,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(3),
@@ -353,7 +353,7 @@ class _DingTaskEditorState extends State<DingTaskEditor> {
                                 : AppColors.textPrimary,
                             fontSize: 11)),
                     selected: _weekday == i,
-                    selectedColor: AppColors.amber,
+                    selectedColor: AppColors.brand,
                     backgroundColor: AppColors.bgRaised,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(3),

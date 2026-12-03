@@ -34,7 +34,7 @@ class _LiveScreenState extends State<LiveScreen> {
       appBar: AppBar(
         title: Row(
           children: [
-            Icon(Icons.live_tv, color: AppColors.amber, size: 18),
+            Icon(Icons.live_tv, color: AppColors.brand, size: 18),
             const SizedBox(width: 6),
             const Text('AI 直播间'),
           ],
@@ -49,7 +49,7 @@ class _LiveScreenState extends State<LiveScreen> {
       ),
       body: _buildBody(context, s),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.amber,
+        backgroundColor: AppColors.brand,
         foregroundColor: Colors.black,
         onPressed: s.creatingRoom ? null : () => _onCreateManual(context),
         icon: s.creatingRoom
@@ -242,7 +242,7 @@ class _NewManualRoomDialogState extends State<_NewManualRoomDialog> {
       backgroundColor: AppColors.bgRaised,
       title: Row(
         children: [
-          Icon(Icons.live_tv, color: AppColors.amber, size: 18),
+          Icon(Icons.live_tv, color: AppColors.brand, size: 18),
           const SizedBox(width: 6),
           Text(
             '新建直播间',
@@ -314,7 +314,7 @@ class _NewManualRoomDialogState extends State<_NewManualRoomDialog> {
           const SizedBox(height: 12),
           Row(
             children: [
-              Icon(Icons.toll, color: AppColors.amber, size: 14),
+              Icon(Icons.toll, color: AppColors.brand, size: 14),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
@@ -333,7 +333,7 @@ class _NewManualRoomDialogState extends State<_NewManualRoomDialog> {
         ),
         FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: AppColors.amber,
+            backgroundColor: AppColors.brand,
             foregroundColor: Colors.black,
           ),
           onPressed: _submit,
@@ -350,7 +350,7 @@ class _NewManualRoomDialogState extends State<_NewManualRoomDialog> {
     required bool selected,
     required VoidCallback onTap,
   }) {
-    final color = selected ? AppColors.amber : AppColors.textTertiary;
+    final color = selected ? AppColors.brand : AppColors.textTertiary;
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: onTap,
@@ -358,11 +358,11 @@ class _NewManualRoomDialogState extends State<_NewManualRoomDialog> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
           color: selected
-              ? AppColors.amber.withValues(alpha: 0.12)
+              ? AppColors.brand.withValues(alpha: 0.12)
               : AppColors.bgSurface,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: selected ? AppColors.amber : AppColors.borderDim,
+            color: selected ? AppColors.brand : AppColors.borderDim,
           ),
         ),
         child: Row(
@@ -537,7 +537,7 @@ class _RoomCard extends StatelessWidget {
                 Row(
                   children: [
                     Icon(Icons.center_focus_strong,
-                        color: AppColors.amber, size: 13),
+                        color: AppColors.brand, size: 13),
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
@@ -556,7 +556,7 @@ class _RoomCard extends StatelessWidget {
               Row(
                 children: [
                   Icon(Icons.chat_bubble_outline,
-                      color: AppColors.amber, size: 13),
+                      color: AppColors.brand, size: 13),
                   const SizedBox(width: 4),
                   Text(
                     '${room.messageCount} 条消息',
@@ -579,13 +579,13 @@ class _RoomCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: AppColors.amber.withValues(alpha: 0.16),
+        color: AppColors.brand.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         label,
         style: TextStyle(
-          color: AppColors.amber,
+          color: AppColors.brand,
           fontWeight: FontWeight.w700,
           fontSize: 11,
         ),
@@ -636,9 +636,9 @@ class _RoomCard extends StatelessWidget {
   }
 
   Widget _personaChip(String name, {required bool isHost}) {
-    final color = isHost ? AppColors.amber : AppColors.textSecondary;
+    final color = isHost ? AppColors.brand : AppColors.textSecondary;
     final bg = isHost
-        ? AppColors.amber.withValues(alpha: 0.12)
+        ? AppColors.brand.withValues(alpha: 0.12)
         : AppColors.bgSurface;
     final prefix = isHost ? '🎙 ' : '';
     return Container(
@@ -661,7 +661,7 @@ Widget _emptyHint(String title, String subtitle) {
     physics: const AlwaysScrollableScrollPhysics(),
     padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 80),
     children: [
-      Icon(Icons.live_tv, color: AppColors.amber, size: 56),
+      Icon(Icons.live_tv, color: AppColors.brand, size: 56),
       const SizedBox(height: 14),
       Text(
         title,

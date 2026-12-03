@@ -275,7 +275,7 @@ class _DesktopChatScreenState extends State<DesktopChatScreen> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.add, size: 14, color: AppColors.amber),
+                Icon(Icons.add, size: 14, color: AppColors.brand),
                 const SizedBox(width: 6),
                 Text(
                   '新对话',
@@ -391,7 +391,7 @@ class _DesktopChatScreenState extends State<DesktopChatScreen> {
                   ),
                   const SizedBox(width: 8),
                   Icon(Icons.north_east,
-                      color: AppColors.amber, size: 14),
+                      color: AppColors.brand, size: 14),
                 ],
               ),
             ),
@@ -422,7 +422,7 @@ class _DesktopChatScreenState extends State<DesktopChatScreen> {
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(
                             color: _inputFocus.hasFocus
-                                ? AppColors.amber.withValues(alpha: 0.6)
+                                ? AppColors.brand.withValues(alpha: 0.6)
                                 : AppColors.borderDim),
                       ),
                       padding: const EdgeInsets.fromLTRB(8, 4, 16, 4),
@@ -528,7 +528,7 @@ class _DesktopChatScreenState extends State<DesktopChatScreen> {
             child: Icon(
               Icons.add_photo_alternate_outlined,
               size: 20,
-              color: disabled ? AppColors.textTertiary : AppColors.amber,
+              color: disabled ? AppColors.textTertiary : AppColors.brand,
             ),
           ),
         ),
@@ -541,8 +541,8 @@ class _DesktopChatScreenState extends State<DesktopChatScreen> {
       return OutlinedButton.icon(
         onPressed: () => chat.abort(),
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.amber,
-          side: BorderSide(color: AppColors.amber),
+          foregroundColor: AppColors.brand,
+          side: BorderSide(color: AppColors.brand),
           minimumSize: const Size(88, 46),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -554,7 +554,7 @@ class _DesktopChatScreenState extends State<DesktopChatScreen> {
     return FilledButton.icon(
       onPressed: _send,
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.amber,
+        backgroundColor: AppColors.brand,
         foregroundColor: Colors.black,
         minimumSize: const Size(88, 46),
         shape:

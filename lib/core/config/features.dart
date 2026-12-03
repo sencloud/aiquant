@@ -38,3 +38,11 @@ const bool kEnableNautilus =
 const bool kEnableFishIdentify =
     bool.fromEnvironment('ENABLE_FISH_IDENTIFY', defaultValue: false);
 
+
+
+/// 「我的」里的复盘入口：最近复盘、交易记录，以及档案区里的复盘统计。
+///
+/// 现在的主线是盘感对战，复盘相关入口与统计先收起；要打开用
+/// `--dart-define=SHOW_TRADE_REVIEW=true`。
+const bool kShowTradeReview =
+    bool.fromEnvironment('SHOW_TRADE_REVIEW', defaultValue: false);

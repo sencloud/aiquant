@@ -157,7 +157,7 @@ class FaqSection extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: Text('常见问题',
               style: TextStyle(
-                  color: AppColors.amber,
+                  color: AppColors.brand,
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 1.0)),
@@ -168,7 +168,7 @@ class FaqSection extends StatelessWidget {
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             initiallyExpanded: true,
-            iconColor: AppColors.amber,
+            iconColor: AppColors.brand,
             collapsedIconColor: AppColors.textTertiary,
             title: Text('看看大家都在问什么',
                 style: TextStyle(
@@ -210,7 +210,7 @@ class _FaqTile extends StatelessWidget {
             child: Row(
               children: [
                 Icon(Icons.help_outline,
-                    size: 15, color: AppColors.amber),
+                    size: 15, color: AppColors.brand),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(

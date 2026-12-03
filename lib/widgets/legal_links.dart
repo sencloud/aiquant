@@ -23,11 +23,11 @@ class LegalLinksFootnote extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = color ?? AppColors.textTertiary;
     final link = TextStyle(
-      color: AppColors.amber,
+      color: AppColors.brand,
       fontSize: fontSize,
       fontWeight: FontWeight.w600,
       decoration: TextDecoration.underline,
-      decorationColor: AppColors.amber,
+      decorationColor: AppColors.brand,
     );
     return RichText(
       textAlign: TextAlign.center,

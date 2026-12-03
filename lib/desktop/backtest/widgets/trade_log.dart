@@ -33,7 +33,7 @@ class TradeLog extends StatelessWidget {
             child: Row(children: [
               Text('交易明细',
                   style: TextStyle(
-                      color: AppColors.amber,
+                      color: AppColors.brand,
                       fontSize: 12,
                       fontWeight: FontWeight.w800)),
               const SizedBox(width: 10),
@@ -122,7 +122,7 @@ class TradeLog extends StatelessWidget {
   }
 
   Color _actionColor(String action) {
-    if (action == '买入' || action == '补仓') return AppColors.amber;
+    if (action == '买入' || action == '补仓') return AppColors.brand;
     return AppColors.positive; // 卖出 = 兑现（红）
   }
 

@@ -1,11 +1,11 @@
-/// 盘感练习的数据模型。
+/// 盘感对战的数据模型。
 ///
-/// 关卡数据来自 `assets/price_action/levels_v1.json`，由
-/// `tools/price_action/build_levels.py` 用 Tushare 公开历史日线生成：
-/// 标的和日期在生成阶段就被丢掉，App 里只剩数值，因此没人能从数据反推标的名。
+/// 关卡数据来自 `assets/price_action/levels_v2.json`，由
+/// `tools/price_action/build_levels_v2.py` 用 Tushare 公开数据生成：
+/// 标的名、真实代码、日期在生成阶段就被丢掉，只留「板块 / 行业 / 市值区间」
+/// 这种不指名的画像；新闻只保留宏观与市场层面、且时间被压成 D-n。
 ///
-/// 一关 = 一段 280 根的日线 + 15 个「关键位置」。每个位置给玩家看它之前的
-/// 60 根，让玩家在关键那根上做一次选择，再揭晓之后 3 根的走势。
+/// 一关 = 280 根日线 + 同日历的 60 分钟线 + 15 个关键位置（含当期宏观与新闻）。
 library;
 
 import 'dart:math' as math;
@@ -22,7 +22,6 @@ enum PaChoice {
         PaChoice.wait => '观望',
       };
 
-  /// 结算时的涨跌方向；观望不站队。
   int get direction => switch (this) {
         PaChoice.up => 1,
         PaChoice.down => -1,
@@ -49,7 +48,7 @@ enum PaMove {
       };
 }
 
-/// 一根日线。只留价量，没有日期和标的。
+/// 一根 K 线。只留价量，没有日期和标的。
 class PaBar {
   const PaBar({
     required this.open,
@@ -67,8 +66,137 @@ class PaBar {
 
   bool get rising => close >= open;
 
-  /// 实体长度（开收差的绝对值）。
   double get body => (close - open).abs();
+}
+
+/// 一行新闻。时间只给相对位置（D-1 = 出题前一个交易日）。
+class PaNewsItem {
+  const PaNewsItem({required this.when, required this.title, required this.src});
+
+  final String when;
+  final String title;
+  final String src;
+}
+
+/// 出题当期的宏观快照 + 上一期，用来看环比。
+class PaMacro {
+  const PaMacro({
+    this.cpi,
+    this.cpiPrev,
+    this.pmi,
+    this.pmiPrev,
+    this.m2,
+    this.m2Prev,
+    this.shibor,
+    this.shiborPrev,
+    this.us10y,
+    this.us10yPrev,
+  });
+
+  factory PaMacro.fromJson(Map<String, dynamic>? json) {
+    if (json == null) return const PaMacro();
+    String? fmt(Object? v, int digits) {
+      if (v == null) return null;
+      final d = (v as num).toDouble();
+      return d.toStringAsFixed(digits);
+    }
+
+    return PaMacro(
+      cpi: fmt(json['cpi'], 1),
+      cpiPrev: fmt(json['cpiPrev'], 1),
+      pmi: fmt(json['pmi'], 1),
+      pmiPrev: fmt(json['pmiPrev'], 1),
+      m2: fmt(json['m2'], 1),
+      m2Prev: fmt(json['m2Prev'], 1),
+      shibor: fmt(json['shibor'], 2),
+      shiborPrev: fmt(json['shiborPrev'], 2),
+      us10y: fmt(json['us10y'], 2),
+      us10yPrev: fmt(json['us10yPrev'], 2),
+    );
+  }
+
+  final String? cpi;
+  final String? cpiPrev;
+  final String? pmi;
+  final String? pmiPrev;
+  final String? m2;
+  final String? m2Prev;
+  final String? shibor;
+  final String? shiborPrev;
+  final String? us10y;
+  final String? us10yPrev;
+
+  bool get isEmpty =>
+      cpi == null && pmi == null && m2 == null && shibor == null && us10y == null;
+
+  /// 一行宏观摘要，给盘面上的小条用。
+  List<(String, String)> get items => [
+        if (cpi != null) ('CPI', '$cpi%'),
+        if (pmi != null) ('PMI', pmi!),
+        if (m2 != null) ('M2', '$m2%'),
+        if (shibor != null) ('Shibor3M', '$shibor%'),
+        if (us10y != null) ('美债10Y', '$us10y%'),
+      ];
+
+  /// 当期数据发布：值 + 相对上一期的变化。
+  List<({String label, String value, String? delta})> get releases {
+    ({String label, String value, String? delta})? row(
+      String label,
+      String? now,
+      String? prev,
+      String suffix,
+      int digits,
+    ) {
+      if (now == null) return null;
+      String? delta;
+      if (prev != null) {
+        final diff = double.parse(now) - double.parse(prev);
+        if (diff.abs() >= 0.005) {
+          delta = '${diff > 0 ? '+' : ''}${diff.toStringAsFixed(digits)}';
+        } else {
+          delta = '持平';
+        }
+      }
+      return (label: label, value: '$now$suffix', delta: delta);
+    }
+
+    return [
+      if (row('CPI 同比', cpi, cpiPrev, '%', 1) case final r?) r,
+      if (row('PMI', pmi, pmiPrev, '', 1) case final r?) r,
+      if (row('M2 同比', m2, m2Prev, '%', 1) case final r?) r,
+      if (row('Shibor 3M', shibor, shiborPrev, '%', 2) case final r?) r,
+      if (row('美债 10Y', us10y, us10yPrev, '%', 2) case final r?) r,
+    ];
+  }
+}
+
+/// 标的画像：不指名，但足够让盘面像一个真实的终端。
+class PaMeta {
+  const PaMeta({
+    required this.mask,
+    required this.board,
+    required this.industry,
+    required this.mktcap,
+    required this.pe,
+    required this.turnover,
+  });
+
+  factory PaMeta.fromJson(Map<String, dynamic> json) => PaMeta(
+        mask: json['mask'] as String? ?? '·· · ··••••',
+        board: json['board'] as String? ?? '主板',
+        industry: json['industry'] as String? ?? '综合',
+        mktcap: json['mktcap'] as String? ?? '—',
+        pe: json['pe'] as String? ?? '—',
+        turnover: json['turnover'] as String? ?? '—',
+      );
+
+  /// 打码后的代码，例如 `SZ · 30••••`。
+  final String mask;
+  final String board;
+  final String industry;
+  final String mktcap;
+  final String pe;
+  final String turnover;
 }
 
 /// 一道题：落在一个关键位置上。
@@ -80,36 +208,32 @@ class PaRound {
     required this.kind,
     required this.note,
     required this.ai,
+    this.macro = const PaMacro(),
+    this.news = const [],
   });
 
   /// 关键那根在本关 bars 里的下标。
   final int pivot;
-
-  /// 之后 3 根实际走出来的方向。
   final PaMove move;
 
-  /// 之后 3 根的涨跌幅，换算成 ATR 倍数。做多拿正数、做空拿负数。
+  /// 之后 3 根涨跌幅的 ATR 倍数。做多拿正、做空拿反。
   final double ret;
-
-  /// 关键位置类型（breakout_up / pullback_up / range_top …），见 [PaKind]。
   final String kind;
-
-  /// 一句价格行为的解释，结算后给玩家看。
   final String note;
-
-  /// 同一套规则下 AI 对手的选择。
   final PaChoice ai;
+  final PaMacro macro;
+  final List<PaNewsItem> news;
 
-  /// 如果玩家选了 [choice]，这一题的盈亏（R）。
   double rOf(PaChoice choice) => switch (choice) {
         PaChoice.up => ret,
         PaChoice.down => -ret,
         PaChoice.wait => 0,
       };
 
-  /// 方向是否押对。观望不算押对也不算押错。
   bool hitOf(PaChoice choice) =>
-      choice != PaChoice.wait && move != PaMove.flat && choice.direction == (move == PaMove.up ? 1 : -1);
+      choice != PaChoice.wait &&
+      move != PaMove.flat &&
+      choice.direction == (move == PaMove.up ? 1 : -1);
 }
 
 /// 关键位置类型的中文名与归类。
@@ -129,7 +253,6 @@ class PaKind {
 
   static String label(String kind) => _labels[kind] ?? '关键位置';
 
-  /// 归成三类，结算页按这三类给命中率。
   static String bucket(String kind) {
     if (kind.startsWith('breakout')) return '突破';
     if (kind.startsWith('pullback')) return '回踩';
@@ -139,31 +262,119 @@ class PaKind {
   static const buckets = ['突破', '回踩', '边界'];
 }
 
+/// 盘面的时间维度。
+enum PaPeriod {
+  hour,
+  day,
+  week,
+  month;
+
+  String get label => switch (this) {
+        PaPeriod.hour => '60分',
+        PaPeriod.day => '日',
+        PaPeriod.week => '周',
+        PaPeriod.month => '月',
+      };
+
+  /// 聚合粒度（以交易日计）。60 分线直接在分钟数据上取。
+  int get groupBars => switch (this) {
+        PaPeriod.hour => 1,
+        PaPeriod.day => 1,
+        PaPeriod.week => 5,
+        PaPeriod.month => 21,
+      };
+}
+
 /// 一关。
 class PaLevel {
   const PaLevel({
     required this.id,
     required this.title,
+    required this.meta,
     required this.bars,
+    required this.mins,
     required this.rounds,
   });
 
   final String id;
-
-  /// 关卡性格：趋势段 / 区间段 / 转折段。
   final String title;
+  final PaMeta meta;
+
+  /// 日线，长度 280。
   final List<PaBar> bars;
+
+  /// 与 [bars] 逐日对齐的 60 分钟线（每天最多 4 根）。
+  final List<List<PaBar>> mins;
   final List<PaRound> rounds;
 
   int get roundCount => rounds.length;
 
-  /// 出题时展示的上下文根数：关键那根之前看 59 根，加上关键那根本身是 60。
+  /// 出题时展示的上下文根数。
   static const contextBars = 59;
 
-  /// 第 [roundIndex] 题在整段行情里的可见区间（含关键那根）。
   int windowStart(int roundIndex) {
     final pivot = rounds[roundIndex].pivot;
     return math.max(0, pivot - contextBars);
+  }
+
+  /// 把已经走出来的 [revealedDays] 根日线按 [period] 折成当前周期的序列。
+  ///
+  /// 60 分：把每天的 4 根摊平；周 / 月：按 5 / 21 个交易日聚合（我们没有日期，
+  /// 只能用交易日数量近似，界面上也这么写）。
+  List<PaBar> seriesFor(PaPeriod period, int revealedDays) {
+    final end = revealedDays.clamp(0, bars.length);
+    if (period == PaPeriod.hour) {
+      final out = <PaBar>[];
+      for (var i = 0; i < end; i++) {
+        final day = i < mins.length ? mins[i] : const <PaBar>[];
+        if (day.isEmpty) {
+          // 缺 60 分数据的日子用日线兜底，避免图上出现空洞。
+          out.add(bars[i]);
+        } else {
+          out.addAll(day);
+        }
+      }
+      return out;
+    }
+    if (period == PaPeriod.day) return bars.sublist(0, end);
+    final group = period.groupBars;
+    final out = <PaBar>[];
+    for (var start = 0; start < end; start += group) {
+      final chunk = bars.sublist(start, math.min(start + group, end));
+      if (chunk.isEmpty) continue;
+      var high = chunk.first.high;
+      var low = chunk.first.low;
+      var volume = 0;
+      for (final b in chunk) {
+        high = math.max(high, b.high);
+        low = math.min(low, b.low);
+        volume += b.volume;
+      }
+      out.add(
+        PaBar(
+          open: chunk.first.open,
+          high: high,
+          low: low,
+          close: chunk.last.close,
+          volume: volume,
+        ),
+      );
+    }
+    return out;
+  }
+
+  /// 当前周期下，「关键那根」落在序列里的下标（也就是最后一根已揭示的 K）。
+  int markerIndexFor(PaPeriod period, int revealedDays) {
+    if (period == PaPeriod.hour) {
+      var count = 0;
+      for (var i = 0; i < revealedDays && i < bars.length; i++) {
+        final day = i < mins.length ? mins[i] : const <PaBar>[];
+        count += day.isEmpty ? 1 : day.length;
+      }
+      return math.max(0, count - 1);
+    }
+    final consumed = (revealedDays / period.groupBars).ceil();
+    return math.max(0, consumed - 1);
   }
 }
 
@@ -173,20 +384,30 @@ class PaRoundResult {
     required this.round,
     required this.choice,
     required this.index,
+    this.timedOut = false,
   });
 
   final PaRound round;
   final PaChoice choice;
-
-  /// 第几题（0 起）。
   final int index;
 
+  /// 超时未作答按观望处理。
+  final bool timedOut;
+
   double get r => round.rOf(choice);
-
   bool get hit => round.hitOf(choice);
-
-  /// AI 在这一题拿到多少 R。
   double get aiR => round.rOf(round.ai);
+
+  /// 这一回合的 R 差：我比 AI 多赚（少亏）为正。
+  double get exchange => r - aiR;
+
+  /// 我打到 AI 身上的伤害（R 差 × 3，封顶 20）。
+  int get damageDealt =>
+      exchange > 0.05 ? (exchange * 3).round().clamp(0, 20) : 0;
+
+  /// AI 打到我身上的伤害。
+  int get damageTaken =>
+      exchange < -0.05 ? (-exchange * 3).round().clamp(0, 20) : 0;
 }
 
 /// 一关结束后的成绩。
@@ -194,52 +415,80 @@ class PaSessionScore {
   const PaSessionScore({
     required this.level,
     required this.results,
+    required this.myHp,
+    required this.aiHp,
   });
 
   final PaLevel level;
   final List<PaRoundResult> results;
 
-  double get myR => results.fold<double>(0, (sum, r) => sum + r.r);
+  /// 结算后的剩余血量（0 表示被击倒）。
+  final int myHp;
+  final int aiHp;
 
-  double get aiR => results.fold<double>(0, (sum, r) => sum + r.aiR);
+  double get myR => results.fold<double>(0, (s, r) => s + r.r);
+  double get aiR => results.fold<double>(0, (s, r) => s + r.aiR);
 
   int get hitCount => results.where((r) => r.hit).length;
 
-  /// 只有出手的题才进入命中率分母。
-  int get betCount =>
-      results.where((r) => r.choice != PaChoice.wait && r.round.move != PaMove.flat).length;
+  int get betCount => results
+      .where((r) => r.choice != PaChoice.wait && r.round.move != PaMove.flat)
+      .length;
 
-  /// 押对方向 / 出手次数。观望和没走出方向的题都不算。
   double get hitRate => betCount == 0 ? 0 : hitCount / betCount;
 
-  /// 出手率：15 题里主动做方向的次数。
-  double get betRate => results.isEmpty ? 0 : results.where((r) => r.choice != PaChoice.wait).length / results.length;
+  double get betRate => results.isEmpty
+      ? 0
+      : results.where((r) => r.choice != PaChoice.wait).length / results.length;
 
-  /// 盘感分：0~100。50 分是「与市场打平」，R 越多分越高，用 tanh 收口，
-  /// 免得一关打出 20R 就顶到 100。
+  int get maxStreak {
+    var best = 0;
+    var run = 0;
+    for (final r in results) {
+      if (r.r > 0.05) {
+        run += 1;
+        best = math.max(best, run);
+      } else {
+        run = 0;
+      }
+    }
+    return best;
+  }
+
+  /// 盘感分：0~100，50 分是「与市场打平」。
   int get score => (50 + 50 * _tanh(myR / 8)).round().clamp(0, 100);
 
+  /// 三星评级：60 / 75 / 88 分三档。
+  int get stars => score >= 88 ? 3 : (score >= 75 ? 2 : (score >= 60 ? 1 : 0));
+
   PaVerdict get verdict {
-    // 一题都没出手就没有胜负可言：0R 只是在旁边看，不能算赢。
+    if (myHp <= 0) return PaVerdict.lose;
+    if (aiHp <= 0) return PaVerdict.win;
     if (betCount == 0) return PaVerdict.draw;
     final gap = myR - aiR;
     if (gap.abs() < 0.5) return PaVerdict.draw;
     return gap > 0 ? PaVerdict.win : PaVerdict.lose;
   }
 
-  /// 按位置类型分组的命中情况，结算页用来回答「我在哪类位置上更准」。
+  /// 这一场给段位加的积分。
+  int get rankPoints => switch (verdict) {
+        PaVerdict.win => 30 + (score - 50).clamp(0, 30),
+        PaVerdict.draw => 10 + (score - 50).clamp(0, 15),
+        PaVerdict.lose => 0,
+      };
+
   Map<String, ({int hit, int total, double r})> get byBucket {
     final out = <String, ({int hit, int total, double r})>{};
-    for (final bucket in PaKind.buckets) {
-      out[bucket] = (hit: 0, total: 0, r: 0);
+    for (final b in PaKind.buckets) {
+      out[b] = (hit: 0, total: 0, r: 0);
     }
-    for (final result in results) {
-      final key = PaKind.bucket(result.round.kind);
+    for (final r in results) {
+      final key = PaKind.bucket(r.round.kind);
       final cur = out[key]!;
       out[key] = (
-        hit: cur.hit + (result.hit ? 1 : 0),
+        hit: cur.hit + (r.hit ? 1 : 0),
         total: cur.total + 1,
-        r: cur.r + result.r,
+        r: cur.r + r.r,
       );
     }
     return out;
@@ -252,3 +501,41 @@ class PaSessionScore {
 }
 
 enum PaVerdict { win, lose, draw }
+
+/// 段位：靠累计积分，不靠单场运气。
+enum PaRank {
+  bronze('青铜', 0),
+  silver('白银', 120),
+  gold('黄金', 300),
+  platinum('铂金', 540),
+  diamond('钻石', 840),
+  king('王者', 1200);
+
+  const PaRank(this.label, this.floor);
+
+  final String label;
+  final int floor;
+
+  static PaRank of(int points) {
+    var current = PaRank.bronze;
+    for (final rank in PaRank.values) {
+      if (points >= rank.floor) current = rank;
+    }
+    return current;
+  }
+
+  static PaRank? next(PaRank rank) {
+    final i = PaRank.values.indexOf(rank);
+    return i + 1 < PaRank.values.length ? PaRank.values[i + 1] : null;
+  }
+
+  /// 同段位内的三档：Ⅲ → Ⅱ → Ⅰ。
+  static String tierLabel(PaRank rank, int points) {
+    final next = PaRank.next(rank);
+    if (next == null) return '${rank.label} Ⅰ';
+    final span = next.floor - rank.floor;
+    final ratio = ((points - rank.floor) / span).clamp(0.0, 1.0);
+    final tier = ratio < 0.34 ? 'Ⅲ' : (ratio < 0.67 ? 'Ⅱ' : 'Ⅰ');
+    return '${rank.label} $tier';
+  }
+}
