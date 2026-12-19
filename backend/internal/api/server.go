@@ -35,6 +35,7 @@ import (
 	"github.com/sencloud/finme-backend/internal/strategy"
 	"github.com/sencloud/finme-backend/internal/trade_review"
 	"github.com/sencloud/finme-backend/internal/users"
+	"github.com/sencloud/finme-backend/internal/xi"
 )
 
 // Deps 是 HTTP 层用到的所有依赖。
@@ -73,6 +74,8 @@ type Deps struct {
 	Ingest *ingest.Registry
 	// Realtime 是行情首页使用的公开实时快照源；nil 时接口返回 503。
 	Realtime MarketQuoteSource
+	// Xi 是「嘻」远程超级 Agent 中继服务（手机 ↔ Rust 桌面端）。
+	Xi *xi.Service
 }
 
 // NewRouter 装配业务路由。
@@ -104,6 +107,7 @@ func NewRouter(d *Deps) http.Handler {
 	// 用 http.TimeoutHandler 包了 ResponseWriter，会让 SSE handler 拿不到
 	// http.Flusher，且 60s 强制 cancel ctx 切断长流。
 	r.Route("/v1", func(r chi.Router) {
+		mountXiLong(r, d)
 		r.Group(func(r chi.Router) {
 			r.Use(JWTMiddleware(d.Auth))
 			r.Use(auditMiddleware(d.Store))
@@ -143,6 +147,8 @@ func NewRouter(d *Deps) http.Handler {
 			mountMiniAppsPublic(r, d)
 			// 试用版开关：公开读取，客户端据此决定是否显示入口 / 分享。
 			mountStoryPublic(r, d)
+			// 嘻桌面端配对与文件中转（自有配对秘钥 / machine_token 鉴权）。
+			mountXiPublic(r, d)
 			r.Group(func(r chi.Router) {
 				r.Use(JWTMiddleware(d.Auth))
 				r.Use(auditMiddleware(d.Store))
@@ -160,6 +166,7 @@ func NewRouter(d *Deps) http.Handler {
 				mountFalsificationPrivate(r, d)
 				mountFishingPrivate(r, d)
 				mountMiniAppsPrivate(r, d)
+				mountXiPrivate(r, d)
 			})
 		})
 	})

@@ -100,7 +100,7 @@ class _MyScreenState extends State<MyScreen> {
                 kShowTradeReview
                     ? '登录同一账号后，手机和电脑看到的复盘报告保持一致。'
                         '上传的截图只用于当次识别，不会保存。'
-                    : '登录用于账号体系与会员权益；盘感战绩只存在本机，不跟账号走。',
+                    : '登录用于账号体系、绑定电脑与会员权益。',
                 style: AppType.caption.copyWith(
                   color: AppColors.textSecondary,
                   height: 1.65,

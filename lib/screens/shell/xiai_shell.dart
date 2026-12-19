@@ -6,14 +6,13 @@ import '../../state/chat_state.dart';
 import '../../theme/app_theme.dart';
 import '../assistant/assistant_screen.dart';
 import '../my/my_screen.dart';
-import '../price_action/pa_home_screen.dart';
 import '../watch/watch_screen.dart';
+import '../xi/xi_screen.dart';
 
-/// Three-tab application shell: 盘感 / 对话 / 我的.
+/// Three-tab application shell: 嘻 / 对话 / 我的.
 ///
-/// 第一页是价格行为学的盘感练习场：逐根推演、和 AI 对手同盘竞技。
-/// 交易复盘的入口收进了「我的 → 交易记录」，那一页自己带「新增」按钮，
-/// 不再占用一级页签。IndexedStack keeps every page warm while switching tabs.
+/// 第一页是「嘻」远程超级 Agent：连接电脑桌面应用，调用本机 Cursor 完成任何工作。
+/// IndexedStack keeps every page warm while switching tabs.
 class XiaiShell extends StatefulWidget {
   const XiaiShell({
     super.key,
@@ -52,7 +51,7 @@ class _XiaiShellState extends State<XiaiShell> {
     final watchPageBuilder =
         widget.watchPageBuilder ?? (_) => const WatchScreen();
     final pages = <Widget>[
-      (widget.homePageBuilder ?? (_) => const PaHomeScreen())(context),
+      (widget.homePageBuilder ?? (_) => const XiScreen())(context),
       (widget.chatPageBuilder ?? (_) => const AssistantScreen())(context),
       MyScreen(
         watchPageBuilder: watchPageBuilder,
@@ -87,7 +86,7 @@ class _XiaiTabBar extends StatelessWidget {
   final ValueChanged<int> onSelect;
 
   static const _items = <(String, IconData, IconData)>[
-    ('盘感', Icons.insights_outlined, Icons.insights_rounded),
+    ('嘻', Icons.desktop_windows_outlined, Icons.desktop_windows_rounded),
     ('对话', Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded),
     ('我的', Icons.person_outline_rounded, Icons.person_rounded),
   ];

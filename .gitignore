@@ -101,3 +101,10 @@ test/failures/
 
 # MemSearch 本地索引与记忆（插件生成的运行时数据，不入库）
 .memsearch/
+
+# Rust + Tauri 桌面端构建产物
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+

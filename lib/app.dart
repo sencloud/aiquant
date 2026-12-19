@@ -9,6 +9,7 @@ import 'state/auth_state.dart';
 import 'state/billing_state.dart';
 import 'state/chat_state.dart';
 import 'state/portfolio_state.dart';
+import 'state/xi_state.dart';
 import 'theme/app_theme.dart';
 
 /// 嘻，AI：从成交记录里复盘交易逻辑、问题与改进措施。
@@ -23,6 +24,7 @@ class _XiaiAppState extends State<XiaiApp> {
   late final AuthState _auth = AuthState();
   late final BillingState _billing = BillingState();
   late final ChatState _chat = ChatState();
+  late final XiState _xi = XiState();
 
   /// 对话页发送「带上我的组合」时要读组合快照。这里只装配、不拉行情：
   /// 用户没进组合页就不发网络请求，发送时读不到持仓会提示忽略。
@@ -59,6 +61,7 @@ class _XiaiAppState extends State<XiaiApp> {
     _auth.dispose();
     _billing.dispose();
     _chat.dispose();
+    _xi.dispose();
     _portfolio.dispose();
     super.dispose();
   }
@@ -73,6 +76,7 @@ class _XiaiAppState extends State<XiaiApp> {
         ChangeNotifierProvider<AuthState>.value(value: _auth),
         ChangeNotifierProvider<BillingState>.value(value: _billing),
         ChangeNotifierProvider<ChatState>.value(value: _chat),
+        ChangeNotifierProvider<XiState>.value(value: _xi),
         ChangeNotifierProvider<PortfolioState>.value(value: _portfolio),
       ],
       child: MaterialApp(

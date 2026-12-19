@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/rs/zerolog"
@@ -55,6 +56,7 @@ import (
 	"github.com/sencloud/finme-backend/internal/strategy"
 	"github.com/sencloud/finme-backend/internal/trade_review"
 	"github.com/sencloud/finme-backend/internal/users"
+	"github.com/sencloud/finme-backend/internal/xi"
 
 	"time"
 )
@@ -285,6 +287,11 @@ func runAPI(cfg *platform.Config, l zerolog.Logger, st *store.Store) {
 				calendar.New(cfg.News.TimeoutSec),
 				cnnews.New(cfg.News.TimeoutSec),
 			),
+		),
+		Xi: xi.NewService(
+			xi.NewSQLiteRepo(st),
+			xi.NewHub(),
+			filepath.Join(filepath.Dir(cfg.DB.Path), "xi_files"),
 		),
 	}
 	router := api.NewRouter(deps)

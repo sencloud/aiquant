@@ -53,7 +53,7 @@ class AppColors {
   /// 主色深一档：浅蓝底上的蓝字、按下态。
   static Color brandDeep = const Color(0xFF16399B);
 
-  /// 深海军蓝：图标底色。盘感对战卡、结算印章用这个底。
+  /// 深海军蓝：图标底色。深色主卡片、状态横幅用这个底。
   static Color brandNavy = const Color(0xFF0A1938);
 
   /// 主色浅底：选中 chip、标签底、浅蓝背景。

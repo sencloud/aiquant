@@ -49,7 +49,7 @@ void main() {
           theme: AppTheme.build(),
           home: XiaiShell(
             homePageBuilder: (_) => const Scaffold(
-              body: Center(child: Text('盘感测试页')),
+              body: Center(child: Text('嘻测试页')),
             ),
             chatPageBuilder: (_) => const Scaffold(
               body: Center(child: Text('对话测试页')),
@@ -65,11 +65,12 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('保留盘感、对话与我的三个页签', (tester) async {
+  testWidgets('保留嘻、对话与我的三个页签', (tester) async {
     await pumpShell(tester);
 
-    expect(find.text('盘感'), findsOneWidget);
-    expect(find.text('盘感测试页'), findsOneWidget);
+    expect(find.text('嘻'), findsOneWidget);
+    expect(find.text('嘻测试页'), findsOneWidget);
+    expect(find.text('盘感'), findsNothing);
     expect(find.text('对话'), findsOneWidget);
     expect(find.text('我的'), findsOneWidget);
     expect(find.text('搭子'), findsNothing);
