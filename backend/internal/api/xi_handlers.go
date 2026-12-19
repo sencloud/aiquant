@@ -107,6 +107,7 @@ func handleXiDesktopWS(d *Deps) http.HandlerFunc {
 			InsecureSkipVerify: true, // Tauri 桌面客户端 Origin 可能是 tauri://localhost
 		})
 		if err != nil {
+			d.Logger.Warn().Str("machine_id", machine.ID).Err(err).Msg("xi desktop ws accept failed")
 			return
 		}
 		conn.SetReadLimit(4 << 20) // 单帧上限 4 MB

@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bufio"
 	"fmt"
+	"net"
 	"net/http"
 	"runtime"
 	"sync/atomic"
@@ -60,6 +62,15 @@ func (s *statusRecorder) Flush() {
 // Unwrap 让 http.NewResponseController 能穿透到底层 *http.response，
 // 从而 SetWriteDeadline / Hijack 等能正确生效（Go 1.20+ 协议）。
 func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
+
+// Hijack 转发到底层 ResponseWriter，保证 WebSocket 升级（如 /v1/xi/desktop/ws）
+// 在经过 metricsMiddleware 后仍满足 w.(http.Hijacker) 接口断言。
+func (s *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	if hj, ok := s.ResponseWriter.(http.Hijacker); ok {
+		return hj.Hijack()
+	}
+	return nil, nil, fmt.Errorf("underlying response writer does not implement http.Hijacker")
+}
 
 // handleMetrics 输出 prom textfmt（可被 Prometheus / Datadog 抓）。
 func handleMetrics(d *Deps) http.HandlerFunc {
