@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { QRCodeSVG } from "qrcode.react";
 import {
   Activity,
+  Cpu,
   FolderOpen,
   KeyRound,
   LayoutDashboard,
@@ -20,6 +21,7 @@ import {
 import type {
   AppSnapshot,
   ExecMode,
+  ModelOption,
   PairPollResp,
   PairRequestResp,
   RunnerHealth,
@@ -31,9 +33,15 @@ export default function App() {
   const [tab, setTab] = useState<NavTab>("dashboard");
   const [snap, setSnap] = useState<AppSnapshot | null>(null);
   const [health, setHealth] = useState<RunnerHealth | null>(null);
+  const [models, setModels] = useState<ModelOption[]>([
+    { id: "auto", label: "Auto（自动路由）" },
+  ]);
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [modelSearch, setModelSearch] = useState("");
   const [pair, setPair] = useState<PairRequestResp | null>(null);
   const [pairError, setPairError] = useState<string>("");
   const [saving, setSaving] = useState(false);
+  const [savedHint, setSavedHint] = useState("");
 
   // 设置页表单状态
   const [serverUrl, setServerUrl] = useState("");
@@ -41,6 +49,7 @@ export default function App() {
   const [cursorPath, setCursorPath] = useState("");
   const [cursorApiKey, setCursorApiKey] = useState("");
   const [defaultMode, setDefaultMode] = useState<ExecMode>("agent");
+  const [defaultModel, setDefaultModel] = useState("auto");
   const [defaultCwdInput, setDefaultCwdInput] = useState("");
 
   const loadHealth = async () => {
@@ -52,6 +61,20 @@ export default function App() {
     }
   };
 
+  const loadModels = async () => {
+    setLoadingModels(true);
+    try {
+      const list = await invoke<ModelOption[]>("list_cursor_models");
+      if (list.length > 0) {
+        setModels(list);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingModels(false);
+    }
+  };
+
   useEffect(() => {
     invoke<AppSnapshot>("get_snapshot").then((s) => {
       setSnap(s);
@@ -60,9 +83,11 @@ export default function App() {
       setCursorPath(s.config.cursor_cli_path ?? "");
       setCursorApiKey(s.config.cursor_api_key ?? "");
       setDefaultMode(s.config.default_mode);
+      setDefaultModel(s.config.default_model || "auto");
       setDefaultCwdInput(s.config.default_cwd ?? "");
     });
     loadHealth();
+    loadModels();
 
     const unlistenPromise = listen<AppSnapshot>("xi://state", (ev) => {
       setSnap(ev.payload);
@@ -110,9 +135,34 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [snap?.status, pair]);
 
+  const filteredModels = useMemo(() => {
+    const kw = modelSearch.trim().toLowerCase();
+    const base = kw
+      ? models.filter(
+          (m) =>
+            m.id.toLowerCase().includes(kw) ||
+            m.label.toLowerCase().includes(kw),
+        )
+      : models;
+    // 确保当前已选模型始终在下拉选项中可见
+    if (defaultModel && !base.some((m) => m.id === defaultModel)) {
+      const existing = models.find((m) => m.id === defaultModel);
+      return [
+        existing ?? { id: defaultModel, label: `${defaultModel}（自定义）` },
+        ...base,
+      ];
+    }
+    return base;
+  }, [models, modelSearch, defaultModel]);
+
   if (!snap) {
     return <div className="main">正在初始化「嘻」桌面端…</div>;
   }
+
+  const currentModelLabel =
+    models.find((m) => m.id === snap.config.default_model)?.label ??
+    snap.config.default_model ??
+    "Auto（自动路由）";
 
   const togglePause = async () => {
     await invoke("update_settings", {
@@ -172,6 +222,7 @@ export default function App() {
 
   const saveSettings = async () => {
     setSaving(true);
+    setSavedHint("");
     try {
       await invoke("update_settings", {
         input: {
@@ -180,9 +231,12 @@ export default function App() {
           cursor_cli_path: cursorPath,
           cursor_api_key: cursorApiKey,
           default_mode: defaultMode,
+          default_model: defaultModel.trim() || "auto",
         },
       });
       await loadHealth();
+      setSavedHint("已保存并同步");
+      window.setTimeout(() => setSavedHint(""), 2500);
     } finally {
       setSaving(false);
     }
@@ -338,10 +392,35 @@ export default function App() {
                       <KeyRound size={14} /> 登录 Cursor
                     </button>
                   )}
-                  <button className="btn" onClick={loadHealth}>
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      loadHealth();
+                      loadModels();
+                    }}
+                  >
                     <RefreshCw size={14} /> 重新检测
                   </button>
                 </div>
+              </div>
+              <div
+                className="row-between"
+                style={{
+                  marginTop: 14,
+                  paddingTop: 12,
+                  borderTop: "1px solid var(--border-dim)",
+                }}
+              >
+                <div className="muted">
+                  默认执行模型：
+                  <strong style={{ color: "var(--text-primary)", marginRight: 6 }}>
+                    {currentModelLabel}
+                  </strong>
+                  <span className="mono">({snap.config.default_model || "auto"})</span>
+                </div>
+                <button className="btn" onClick={() => setTab("settings")}>
+                  <Cpu size={14} /> 切换模型
+                </button>
               </div>
             </div>
 
@@ -481,13 +560,41 @@ export default function App() {
             </div>
             <div className="card">
               <div className="field">
-                <label>云端中继地址（API Base URL）</label>
-                <input value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} />
+                <div className="row-between" style={{ marginBottom: 6 }}>
+                  <label style={{ marginBottom: 0 }}>
+                    Cursor 默认执行模型（共 {models.length} 个可用）
+                  </label>
+                  <button
+                    className="btn"
+                    style={{ padding: "4px 10px", fontSize: 12 }}
+                    disabled={loadingModels}
+                    onClick={loadModels}
+                  >
+                    <RefreshCw size={12} /> {loadingModels ? "拉取中…" : "刷新模型列表"}
+                  </button>
+                </div>
+                <input
+                  value={modelSearch}
+                  onChange={(e) => setModelSearch(e.target.value)}
+                  placeholder="输入关键词快速筛选模型，例如 opus / sonnet / codex / gemini / composer / grok / deepseek"
+                  style={{ marginBottom: 8 }}
+                />
+                <select
+                  value={defaultModel}
+                  onChange={(e) => setDefaultModel(e.target.value)}
+                >
+                  {filteredModels.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label} ({m.id})
+                    </option>
+                  ))}
+                </select>
+                <div className="muted" style={{ marginTop: 6 }}>
+                  手机端未指定具体模型（Auto）时，任务默认通过 <span className="mono">--model {defaultModel}</span> 执行。
+                  {modelSearch.trim() && ` 当前筛选匹配 ${filteredModels.length} 项。`}
+                </div>
               </div>
-              <div className="field">
-                <label>本机显示名称</label>
-                <input value={machineName} onChange={(e) => setMachineName(e.target.value)} />
-              </div>
+
               <div className="field">
                 <label>默认执行模式</label>
                 <select
@@ -499,6 +606,17 @@ export default function App() {
                   <option value="ask">只读问答（Ask）</option>
                 </select>
               </div>
+
+              <div className="field">
+                <label>本机显示名称</label>
+                <input value={machineName} onChange={(e) => setMachineName(e.target.value)} />
+              </div>
+
+              <div className="field">
+                <label>云端中继地址（API Base URL）</label>
+                <input value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} />
+              </div>
+
               <div className="field">
                 <label>Cursor Agent CLI 自定义路径（留空则自动探测）</label>
                 <input
@@ -507,6 +625,7 @@ export default function App() {
                   onChange={(e) => setCursorPath(e.target.value)}
                 />
               </div>
+
               <div className="field">
                 <label>Cursor API Key（可选；留空则使用本机 agent login 登录态）</label>
                 <input
@@ -516,9 +635,13 @@ export default function App() {
                   onChange={(e) => setCursorApiKey(e.target.value)}
                 />
               </div>
-              <button className="btn btn-primary" disabled={saving} onClick={saveSettings}>
-                {saving ? "保存中…" : "保存并应用"}
-              </button>
+
+              <div className="row">
+                <button className="btn btn-primary" disabled={saving} onClick={saveSettings}>
+                  {saving ? "保存中…" : "保存并应用"}
+                </button>
+                {savedHint && <span className="badge ok">{savedHint}</span>}
+              </div>
             </div>
           </>
         )}

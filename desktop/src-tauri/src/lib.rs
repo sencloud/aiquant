@@ -19,6 +19,7 @@ use tracing_subscriber::EnvFilter;
 
 use crate::config::DesktopConfig;
 use crate::protocol::{ExecMode, PairPollResp, PairRequestResp};
+use crate::runner::cursor_cli::ModelOption;
 use crate::runner::RunnerHealth;
 use crate::state::{AppSnapshot, AppState};
 
@@ -38,6 +39,11 @@ fn launch_cursor_login(state: State<'_, Arc<AppState>>) -> Result<(), String> {
         .cursor_runner
         .launch_login()
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn list_cursor_models(state: State<'_, Arc<AppState>>) -> Result<Vec<ModelOption>, String> {
+    Ok(state.cursor_runner.list_model_options().await)
 }
 
 #[tauri::command]
@@ -268,6 +274,7 @@ pub fn run() {
             get_snapshot,
             check_cursor_health,
             launch_cursor_login,
+            list_cursor_models,
             request_pair_code,
             poll_pair_code,
             update_settings,

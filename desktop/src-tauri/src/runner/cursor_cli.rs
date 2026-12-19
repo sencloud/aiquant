@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use async_trait::async_trait;
+use serde::Serialize;
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::process::Command;
@@ -22,6 +23,12 @@ use tracing::{debug, warn};
 
 use crate::protocol::{EventKind, ExecMode};
 use crate::runner::{AgentRunner, EventSink, RunnerHealth, TaskContext};
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ModelOption {
+    pub id: String,
+    pub label: String,
+}
 
 pub struct CursorCliRunner {
     custom_path: RwLock<Option<String>>,
@@ -260,6 +267,34 @@ impl CursorCliRunner {
         Ok((status.success(), out, err))
     }
 
+    /// 拉取本机 Cursor 账号可用的完整模型清单（带可读名称与 ID）。
+    pub async fn list_model_options(&self) -> Vec<ModelOption> {
+        let mut fallback = vec![ModelOption {
+            id: "auto".into(),
+            label: "Auto（自动路由）".into(),
+        }];
+        let Some(exe) = self.resolve_executable() else {
+            return fallback;
+        };
+        let Ok((true, text, _)) = self
+            .run_short_command(&exe, &["--list-models".to_string()], Duration::from_secs(12))
+            .await
+        else {
+            return fallback;
+        };
+        let parsed = parse_models_output(&text);
+        if parsed.is_empty() {
+            fallback
+        } else {
+            if !parsed.iter().any(|m| m.id == "auto") {
+                fallback.extend(parsed);
+                fallback
+            } else {
+                parsed
+            }
+        }
+    }
+
     fn compose_prompt(ctx: &TaskContext) -> String {
         if ctx.attachment_paths.is_empty() {
             return ctx.payload.prompt.clone();
@@ -349,38 +384,11 @@ impl AgentRunner for CursorCliRunner {
     }
 
     async fn list_models(&self) -> Vec<String> {
-        let mut models = vec!["auto".to_string()];
-        let Some(exe) = self.resolve_executable() else {
-            return models;
-        };
-        let Ok((true, text, _)) = self
-            .run_short_command(&exe, &["--list-models".to_string()], Duration::from_secs(8))
+        self.list_model_options()
             .await
-        else {
-            return models;
-        };
-        for line in text.lines() {
-            let trimmed = line.trim();
-            if trimmed.is_empty()
-                || trimmed.starts_with("Available")
-                || trimmed.starts_with("Loading")
-                || trimmed.starts_with('-')
-            {
-                continue;
-            }
-            // 形如 "composer-2.5 - Composer 2.5" -> 取首个 token
-            if let Some(id) = trimmed.split_whitespace().next() {
-                if id != "auto"
-                    && id
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == '_')
-                    && !models.iter().any(|m| m == id)
-                {
-                    models.push(id.to_string());
-                }
-            }
-        }
-        models
+            .into_iter()
+            .map(|m| m.id)
+            .collect()
     }
 
     async fn run_task(
@@ -894,5 +902,120 @@ async fn kill_process_tree(pid: u32) {
             .args(["-9", &pid.to_string()])
             .status()
             .await;
+    }
+}
+
+/// 剥离 ANSI CSI 转义码（如 `\x1b[2K\x1b[G`）。
+fn strip_ansi(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                while let Some(n) = chars.next() {
+                    if ('@'..='~').contains(&n) {
+                        break;
+                    }
+                }
+                continue;
+            }
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// 解析 `agent --list-models` 输出（兼容 ANSI 控制符、超长 ID 紧接 `- ` 及折行说明）。
+fn parse_models_output(raw: &str) -> Vec<ModelOption> {
+    let cleaned = strip_ansi(raw);
+    let mut models: Vec<ModelOption> = Vec::new();
+
+    for raw_line in cleaned.lines() {
+        // 续行（如换行后的 `ZDR)`）以多个空格开头，直接拼接到上一条 label 末尾
+        if raw_line.starts_with("  ") {
+            let cont = raw_line.trim().replace('\u{200b}', "");
+            if !cont.is_empty() {
+                if let Some(last) = models.last_mut() {
+                    last.label.push(' ');
+                    last.label.push_str(&cont);
+                }
+            }
+            continue;
+        }
+
+        let trimmed = raw_line.trim().replace('\u{200b}', "");
+        if trimmed.is_empty()
+            || trimmed.starts_with("Available")
+            || trimmed.starts_with("Loading")
+            || trimmed.starts_with("Tip:")
+            || trimmed.starts_with('-')
+        {
+            continue;
+        }
+
+        // 支持标准 `"id - Label"` 以及超长 ID 时的 `"id- Label"`
+        let (id_part, label_part) = if let Some((l, r)) = trimmed.split_once(" - ") {
+            (l.trim(), r.trim())
+        } else if let Some((l, r)) = trimmed.split_once("- ") {
+            (l.trim(), r.trim())
+        } else {
+            continue;
+        };
+
+        if id_part.is_empty()
+            || !id_part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == '_')
+        {
+            continue;
+        }
+        if models.iter().any(|m| m.id == id_part) {
+            continue;
+        }
+        let label = if id_part == "auto" {
+            "Auto（自动路由）".to_string()
+        } else if label_part.is_empty() {
+            id_part.to_string()
+        } else {
+            label_part.to_string()
+        };
+        models.push(ModelOption {
+            id: id_part.to_string(),
+            label,
+        });
+    }
+
+    models
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_cursor_list_models_with_ansi_and_wrapping() {
+        let sample = concat!(
+            "\x1b[2K\x1b[GLoading models…\n",
+            "\x1b[2K\x1b[1A\x1b[2K\x1b[GAvailable models\n\n",
+            "auto - Auto  (current, default)\n",
+            "composer-2.5 - Composer 2.5\n",
+            "grok-4.7-low-fast - Grok 4.7 Low Fast\u{200b}\u{200b}\n",
+            "claude-fable-5-1-thinking-xhigh- Claude Fable 5.1 1M Extra High Thinking (NO\n",
+            "                               ZDR)\n\n",
+            "Tip: use --model <id> to switch.\n"
+        );
+
+        let list = parse_models_output(sample);
+        assert_eq!(list.len(), 4);
+        assert_eq!(list[0].id, "auto");
+        assert_eq!(list[1].id, "composer-2.5");
+        assert_eq!(list[1].label, "Composer 2.5");
+        assert_eq!(list[2].label, "Grok 4.7 Low Fast");
+        assert_eq!(list[3].id, "claude-fable-5-1-thinking-xhigh");
+        assert_eq!(
+            list[3].label,
+            "Claude Fable 5.1 1M Extra High Thinking (NO ZDR)"
+        );
     }
 }

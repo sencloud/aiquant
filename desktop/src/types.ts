@@ -48,6 +48,11 @@ export interface RunnerHealth {
   message: string;
 }
 
+export interface ModelOption {
+  id: string;
+  label: string;
+}
+
 export interface PairRequestResp {
   code: string;
   poll_secret: string;

@@ -192,7 +192,11 @@ async fn connect_and_serve(state: Arc<AppState>, cfg: DesktopConfig) -> Result<(
 async fn send_hello(state: &Arc<AppState>, tx: &mpsc::UnboundedSender<WsFrame>) {
     let cfg = state.config();
     let health = state.cursor_health().await;
-    let models = state.cursor_runner.list_models().await;
+    let mut models = state.cursor_runner.list_models().await;
+    let def_model = cfg.default_model.trim();
+    if !def_model.is_empty() && def_model != "auto" && !models.iter().any(|m| m == def_model) {
+        models.insert(1.min(models.len()), def_model.to_string());
+    }
     let hello = HelloPayload {
         name: cfg.machine_name,
         os: std::env::consts::OS.to_string(),
@@ -249,7 +253,7 @@ fn handle_incoming_frame(
 async fn execute_run_task(
     state: Arc<AppState>,
     tx: mpsc::UnboundedSender<WsFrame>,
-    payload: RunTaskPayload,
+    mut payload: RunTaskPayload,
 ) {
     let sink: Arc<dyn EventSink> = Arc::new(WsEventSink {
         tx: tx.clone(),
@@ -266,6 +270,11 @@ async fn execute_run_task(
         )
         .await;
         return;
+    }
+
+    // 手机端未显式指定具体模型（空或 auto）时，采用桌面端配置的默认模型。
+    if payload.model.trim().is_empty() || payload.model.trim() == "auto" {
+        payload.model = cfg.default_model.clone();
     }
 
     let resolved_cwd = match WorkspaceGuard::resolve_allowed(
@@ -311,9 +320,14 @@ async fn execute_run_task(
         &resolved_cwd.display().to_string(),
         &preview,
     );
+    let model_tag = if payload.model.trim().is_empty() {
+        "auto"
+    } else {
+        payload.model.trim()
+    };
     state.push_activity(
         "task",
-        format!("收到手机指令（{:?}）", payload.mode),
+        format!("收到手机指令（{:?} · {}）", payload.mode, model_tag),
         preview.clone(),
         Some(payload.task_id.clone()),
     );
