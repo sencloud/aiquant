@@ -211,6 +211,17 @@ impl CursorCliRunner {
         if let Some(key) = self.effective_api_key() {
             cmd.env("CURSOR_API_KEY", key);
         }
+
+        // Windows 下 Node.js 默认不读 WinINet 系统代理，自动继承系统代理以加速 API 请求与 CLI 升级下载。
+        #[cfg(target_os = "windows")]
+        if std::env::var_os("HTTPS_PROXY").is_none() && std::env::var_os("HTTP_PROXY").is_none() {
+            if let Some(proxy) = detect_windows_system_proxy() {
+                cmd.env("HTTP_PROXY", &proxy);
+                cmd.env("HTTPS_PROXY", &proxy);
+                cmd.env("NODE_USE_ENV_PROXY", "1");
+            }
+        }
+
         cmd
     }
 
@@ -275,11 +286,17 @@ impl CursorCliRunner {
         Ok((status.success(), out, err))
     }
 
-    /// 执行 `agent update` 自动将本机 Cursor Agent CLI 升级到最新版本。
-    pub async fn upgrade_cli(&self) -> Result<CursorUpdateResult> {
+    /// 执行 `agent update` 自动将本机 Cursor Agent CLI 升级到最新版本，并通过回调实时报告下载进度。
+    pub async fn upgrade_cli<F>(&self, on_progress: F) -> Result<CursorUpdateResult>
+    where
+        F: Fn(String) + Send + Sync + 'static,
+    {
         let Some(exe) = self.resolve_executable() else {
             bail!("未找到 Cursor Agent CLI，无法执行升级");
         };
+
+        let on_progress = Arc::new(on_progress);
+        on_progress("正在检查 Cursor Agent CLI 新版本…".to_string());
 
         let before_version = self
             .run_short_command(&exe, &["--version".to_string()], Duration::from_secs(8))
@@ -289,19 +306,137 @@ impl CursorCliRunner {
             .map(|(_, out, _)| out.trim().to_string())
             .unwrap_or_default();
 
-        // 给升级下载解压留足 3 分钟超时。
-        let (ok, stdout, stderr) = self
-            .run_short_command(&exe, &["update".to_string()], Duration::from_secs(180))
-            .await
+        // 清理先前中断残留的临时 .zip / .zip.sha256 文件，避免堆积并保证下载字节统计准确。
+        let versions_dir = exe.parent().map(|p| p.join("versions"));
+        if let Some(ref vdir) = versions_dir {
+            cleanup_stale_update_zips(vdir);
+        }
+
+        let mut child = self
+            .build_command(&exe, &["update".to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
             .context("启动 Cursor CLI 升级进程失败")?;
 
-        let raw_output = format!("{}\n{}", strip_ansi(&stdout), strip_ansi(&stderr));
-        let cleaned_lines: Vec<&str> = raw_output
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .collect();
-        let summary = cleaned_lines.join("\n");
+        let pid = child.id();
+        let stdout = child.stdout.take().context("missing stdout")?;
+        let stderr = child.stderr.take().context("missing stderr")?;
+
+        let target_version = Arc::new(RwLock::new(String::new()));
+        let output_lines = Arc::new(tokio::sync::Mutex::new(Vec::<String>::new()));
+
+        let spawn_reader = |stream: Box<dyn tokio::io::AsyncRead + Unpin + Send>,
+                            tv: Arc<RwLock<String>>,
+                            ol: Arc<tokio::sync::Mutex<Vec<String>>>,
+                            cb: Arc<F>| {
+            tokio::spawn(async move {
+                let mut reader = BufReader::new(stream).lines();
+                while let Ok(Some(line)) = reader.next_line().await {
+                    let clean = strip_ansi(&line).trim().to_string();
+                    if clean.is_empty() {
+                        continue;
+                    }
+                    if let Some(rest) = clean.strip_prefix("Latest version available:") {
+                        let ver = rest.trim().to_string();
+                        if !ver.is_empty() {
+                            if let Ok(mut g) = tv.write() {
+                                *g = ver.clone();
+                            }
+                            cb(format!("发现新版本 {ver}，正在下载安装包…"));
+                        }
+                    } else if clean.to_ascii_lowercase().contains("up to date")
+                        || clean.to_ascii_lowercase().contains("already")
+                    {
+                        cb(clean.clone());
+                    }
+                    let mut guard = ol.lock().await;
+                    if guard.len() < 40 {
+                        guard.push(clean);
+                    }
+                }
+            })
+        };
+
+        let out_reader = spawn_reader(
+            Box::new(stdout),
+            target_version.clone(),
+            output_lines.clone(),
+            on_progress.clone(),
+        );
+        let err_reader = spawn_reader(
+            Box::new(stderr),
+            target_version.clone(),
+            output_lines.clone(),
+            on_progress.clone(),
+        );
+
+        // 每秒轮询一次 versions/*.zip 体积，向界面推送实时下载 MB 进度。
+        let monitor_stop = CancellationToken::new();
+        let monitor_cancel = monitor_stop.clone();
+        let monitor_vdir = versions_dir.clone();
+        let monitor_tv = target_version.clone();
+        let monitor_cb = on_progress.clone();
+        let monitor_task = tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(Duration::from_secs(1));
+            ticker.tick().await;
+            let mut last_bytes = 0u64;
+            loop {
+                tokio::select! {
+                    _ = monitor_cancel.cancelled() => break,
+                    _ = ticker.tick() => {
+                        if let Some(ref vdir) = monitor_vdir {
+                            let bytes = current_downloading_zip_bytes(vdir);
+                            if bytes > 0 && bytes != last_bytes {
+                                last_bytes = bytes;
+                                let mb = bytes as f64 / (1024.0 * 1024.0);
+                                let ver = monitor_tv.read().ok().map(|g| g.clone()).unwrap_or_default();
+                                if ver.is_empty() {
+                                    monitor_cb(format!("正在下载最新版本安装包（已下载 {mb:.1} MB）…"));
+                                } else {
+                                    monitor_cb(format!("正在下载 {ver} 安装包（已下载 {mb:.1} MB）…"));
+                                }
+                            } else if bytes == 0 && last_bytes > 0 {
+                                // zip 下载完并进入解压替换阶段
+                                monitor_cb("下载完成，正在校验并解压安装…".to_string());
+                                last_bytes = 0;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        // 给完整安装包下载解压留足 10 分钟超时。
+        let wait_res = tokio::time::timeout(Duration::from_secs(600), child.wait()).await;
+        monitor_stop.cancel();
+        let _ = monitor_task.await;
+
+        let ok = match wait_res {
+            Ok(Ok(status)) => status.success(),
+            Ok(Err(e)) => {
+                if let Some(p) = pid {
+                    kill_process_tree(p).await;
+                }
+                bail!("等待升级进程异常: {e}");
+            }
+            Err(_) => {
+                if let Some(p) = pid {
+                    kill_process_tree(p).await;
+                }
+                let _ = child.kill().await;
+                if let Some(ref vdir) = versions_dir {
+                    cleanup_stale_update_zips(vdir);
+                }
+                bail!("下载安装包超时（已超过 10 分钟），请检查代理或网络后重试");
+            }
+        };
+
+        let _ = tokio::time::timeout(Duration::from_secs(2), out_reader).await;
+        let _ = tokio::time::timeout(Duration::from_secs(2), err_reader).await;
+
+        let summary = output_lines.lock().await.join("\n");
 
         let after_version = self
             .run_short_command(&exe, &["--version".to_string()], Duration::from_secs(8))
@@ -314,7 +449,7 @@ impl CursorCliRunner {
         let updated = !after_version.is_empty() && after_version != before_version;
         if !ok && !updated {
             let reason = if summary.is_empty() {
-                "Cursor Agent CLI 升级失败或超时，请检查网络连接后重试".to_string()
+                "Cursor Agent CLI 升级失败，请检查网络连接后重试".to_string()
             } else {
                 truncate_chars(&summary, 320)
             };
@@ -720,6 +855,98 @@ fn resolve_direct_node_entry(exe: &Path) -> Option<(PathBuf, PathBuf)> {
 }
 
 #[cfg(target_os = "windows")]
+fn detect_windows_system_proxy() -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+
+    let enabled_out = std::process::Command::new("reg")
+        .args(["query", KEY, "/v", "ProxyEnable"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+    let enabled_str = String::from_utf8_lossy(&enabled_out.stdout);
+    if !enabled_str.contains("0x1") {
+        return None;
+    }
+
+    let server_out = std::process::Command::new("reg")
+        .args(["query", KEY, "/v", "ProxyServer"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+    let server_str = String::from_utf8_lossy(&server_out.stdout);
+    parse_wininet_proxy_server(&server_str)
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn parse_wininet_proxy_server(reg_output: &str) -> Option<String> {
+    let raw = reg_output
+        .lines()
+        .find_map(|line| {
+            let trimmed = line.trim();
+            if trimmed.starts_with("ProxyServer") {
+                trimmed.split_whitespace().last().map(str::to_string)
+            } else {
+                None
+            }
+        })?;
+    if raw.is_empty() {
+        return None;
+    }
+    // 兼容 "127.0.0.1:7897" 与 "http=127.0.0.1:8080;https=127.0.0.1:7897"（优先 https=）
+    let chosen = if raw.contains('=') {
+        raw.split(';')
+            .find_map(|part| part.strip_prefix("https="))
+            .or_else(|| raw.split(';').find_map(|part| part.strip_prefix("http=")))
+            .unwrap_or(&raw)
+    } else {
+        raw.as_str()
+    };
+    if chosen.starts_with("http://") || chosen.starts_with("https://") || chosen.starts_with("socks") {
+        Some(chosen.to_string())
+    } else {
+        Some(format!("http://{chosen}"))
+    }
+}
+
+fn cleanup_stale_update_zips(versions_dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(versions_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if !p.is_file() {
+            continue;
+        }
+        let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        if name.ends_with(".zip") || name.ends_with(".zip.sha256") {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+}
+
+fn current_downloading_zip_bytes(versions_dir: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(versions_dir) else {
+        return 0;
+    };
+    let mut max_bytes = 0u64;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if !p.is_file() {
+            continue;
+        }
+        let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        if name.ends_with(".zip") {
+            if let Ok(meta) = p.metadata() {
+                max_bytes = max_bytes.max(meta.len());
+            }
+        }
+    }
+    max_bytes
+}
+
+#[cfg(target_os = "windows")]
 fn parse_version_dir_name(name: &str) -> Option<(u32, u32, u32)> {
     let date_part = name.split('-').next()?;
     let mut parts = date_part.split('.');
@@ -1078,6 +1305,20 @@ mod tests {
         assert_eq!(
             list[3].label,
             "Claude Fable 5.1 1M Extra High Thinking (NO ZDR)"
+        );
+    }
+
+    #[test]
+    fn parses_wininet_proxy_reg_output() {
+        let simple = "\nHKEY_CURRENT_USER\\...\n    ProxyServer    REG_SZ    127.0.0.1:7897\n";
+        assert_eq!(
+            parse_wininet_proxy_server(simple).as_deref(),
+            Some("http://127.0.0.1:7897")
+        );
+        let multi = "    ProxyServer    REG_SZ    http=127.0.0.1:8080;https=127.0.0.1:7897\n";
+        assert_eq!(
+            parse_wininet_proxy_server(multi).as_deref(),
+            Some("http://127.0.0.1:7897")
         );
     }
 }

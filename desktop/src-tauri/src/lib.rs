@@ -14,7 +14,7 @@ use serde::Deserialize;
 use serde_json::json;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tracing_subscriber::EnvFilter;
 
 use crate::config::DesktopConfig;
@@ -48,6 +48,7 @@ async fn list_cursor_models(state: State<'_, Arc<AppState>>) -> Result<Vec<Model
 
 #[tauri::command]
 async fn upgrade_cursor_cli(
+    app: AppHandle,
     state: State<'_, Arc<AppState>>,
 ) -> Result<CursorUpdateResult, String> {
     state.push_activity(
@@ -56,7 +57,14 @@ async fn upgrade_cursor_cli(
         "正在执行 agent update 检查并下载最新版本…",
         None,
     );
-    match state.cursor_runner.upgrade_cli().await {
+    let app_for_progress = app.clone();
+    match state
+        .cursor_runner
+        .upgrade_cli(move |msg| {
+            let _ = app_for_progress.emit("xi://cli-upgrade", msg);
+        })
+        .await
+    {
         Ok(res) => {
             let detail = if res.updated {
                 format!("{} → {}", res.before_version, res.after_version)

@@ -96,12 +96,16 @@ export default function App() {
     loadHealth();
     loadModels();
 
-    const unlistenPromise = listen<AppSnapshot>("xi://state", (ev) => {
+    const unlistenState = listen<AppSnapshot>("xi://state", (ev) => {
       setSnap(ev.payload);
       setDefaultCwdInput(ev.payload.config.default_cwd ?? "");
     });
+    const unlistenUpgrade = listen<string>("xi://cli-upgrade", (ev) => {
+      setUpgradeNotice({ kind: "info", text: ev.payload });
+    });
     return () => {
-      unlistenPromise.then((u) => u());
+      unlistenState.then((u) => u());
+      unlistenUpgrade.then((u) => u());
     };
   }, []);
 
