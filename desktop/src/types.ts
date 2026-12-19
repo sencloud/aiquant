@@ -11,6 +11,7 @@ export interface DesktopConfig {
   default_model: string;
   default_mode: ExecMode;
   cursor_cli_path: string | null;
+  cursor_api_key: string | null;
   paused: boolean;
 }
 

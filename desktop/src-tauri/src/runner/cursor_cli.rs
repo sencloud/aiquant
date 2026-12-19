@@ -1,10 +1,11 @@
 //! Cursor Agent CLI 执行策略（`AgentRunner` 的主力实现）。
 //!
 //! 直接调度本机安装的 Cursor CLI（如 `%LOCALAPPDATA%\cursor-agent\agent.cmd`）：
-//! - 新会话通过 `create-chat` 获取持久化 `chat_id`
-//! - 执行任务使用 `-p --output-format stream-json --stream-partial-output --resume <chat_id>`
+//! - Windows 下自动解析到底层 `versions/<latest>/node.exe + index.js`，绕开 `cmd -> ps1` 多层转义与进程残留
+//! - 首轮任务直接以 `-p --output-format stream-json --stream-partial-output` 启动，通过首条 `system.session_id`
+//!   绑定持久化会话（避免 `create-chat` 子命令在某些版本下句柄不退出导致卡死）
 //! - 实时解析 NDJSON 输出流（thinking / assistant text delta / tool_call / result）
-//! - 取消任务时彻底清理子进程树（Windows 下通过 `taskkill /PID /T /F`）
+//! - 收到 `result` 或取消任务时彻底清理子进程树（Windows 下通过 `taskkill /PID /T /F`）
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -14,7 +15,7 @@ use std::time::{Duration, Instant};
 use anyhow::{bail, Context, Result};
 use async_trait::async_trait;
 use serde_json::{json, Value};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
@@ -24,12 +25,14 @@ use crate::runner::{AgentRunner, EventSink, RunnerHealth, TaskContext};
 
 pub struct CursorCliRunner {
     custom_path: RwLock<Option<String>>,
+    api_key: RwLock<Option<String>>,
 }
 
 impl CursorCliRunner {
-    pub fn new(custom_path: Option<String>) -> Self {
+    pub fn new(custom_path: Option<String>, api_key: Option<String>) -> Self {
         Self {
-            custom_path: RwLock::new(custom_path),
+            custom_path: RwLock::new(custom_path.filter(|s| !s.trim().is_empty())),
+            api_key: RwLock::new(api_key.filter(|s| !s.trim().is_empty())),
         }
     }
 
@@ -37,6 +40,26 @@ impl CursorCliRunner {
         if let Ok(mut guard) = self.custom_path.write() {
             *guard = path.filter(|s| !s.trim().is_empty());
         }
+    }
+
+    pub fn set_api_key(&self, key: Option<String>) {
+        if let Ok(mut guard) = self.api_key.write() {
+            *guard = key.filter(|s| !s.trim().is_empty());
+        }
+    }
+
+    fn effective_api_key(&self) -> Option<String> {
+        if let Ok(guard) = self.api_key.read() {
+            if let Some(k) = guard.as_deref() {
+                if !k.trim().is_empty() {
+                    return Some(k.trim().to_string());
+                }
+            }
+        }
+        std::env::var("CURSOR_API_KEY")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
     }
 
     /// 按优先级定位本机 Cursor Agent CLI：
@@ -93,55 +116,139 @@ impl CursorCliRunner {
         None
     }
 
-    fn build_command(exe: &Path, args: &[String]) -> Command {
+    /// 拉起可见终端执行 `agent login`，引导用户在浏览器中完成一次登录授权。
+    pub fn launch_login(&self) -> Result<()> {
+        let Some(exe) = self.resolve_executable() else {
+            bail!("未找到 Cursor Agent CLI，请先安装或在设置中指定路径");
+        };
         #[cfg(target_os = "windows")]
         {
+            let exe_str = exe.display().to_string();
+            let script = format!("\"{exe_str}\" login");
+            std::process::Command::new("cmd")
+                .args(["/C", "start", "Cursor Agent 登录", "cmd", "/K", &script])
+                .spawn()
+                .context("无法打开终端执行 agent login")?;
+            Ok(())
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            std::process::Command::new(&exe)
+                .arg("login")
+                .spawn()
+                .context("无法启动 agent login")?;
+            Ok(())
+        }
+    }
+
+    fn build_command(&self, exe: &Path, args: &[String]) -> Command {
+        #[cfg(target_os = "windows")]
+        let mut cmd = {
             let ext = exe
                 .extension()
                 .and_then(|s| s.to_str())
                 .unwrap_or("")
                 .to_ascii_lowercase();
-            let mut cmd = if ext == "cmd" || ext == "bat" {
-                let mut c = Command::new("cmd");
-                c.arg("/C").arg(exe);
-                c
+            let mut c = if (ext == "cmd" || ext == "bat" || ext == "ps1")
+                && resolve_direct_node_entry(exe).is_some()
+            {
+                let (node_exe, index_js) = resolve_direct_node_entry(exe).unwrap();
+                let mut direct = Command::new(node_exe);
+                direct.arg(index_js);
+                if std::env::var_os("NODE_COMPILE_CACHE").is_none() {
+                    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+                        direct.env(
+                            "NODE_COMPILE_CACHE",
+                            PathBuf::from(local).join("cursor-compile-cache"),
+                        );
+                    }
+                }
+                direct
+            } else if ext == "cmd" || ext == "bat" {
+                let mut w = Command::new("cmd");
+                w.arg("/C").arg(exe);
+                w
             } else {
                 Command::new(exe)
             };
-            cmd.args(args);
-            // Windows 避免闪烁黑框
+            c.args(args);
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-            cmd
-        }
+            c.creation_flags(CREATE_NO_WINDOW);
+            c
+        };
+
         #[cfg(not(target_os = "windows"))]
-        {
-            let mut cmd = Command::new(exe);
-            cmd.args(args);
-            cmd
+        let mut cmd = {
+            let mut c = Command::new(exe);
+            c.args(args);
+            c
+        };
+
+        if let Some(key) = self.effective_api_key() {
+            cmd.env("CURSOR_API_KEY", key);
         }
+        cmd
     }
 
-    async fn create_chat_id(&self, exe: &Path, cwd: &Path) -> Option<String> {
-        let args = vec!["create-chat".to_string()];
-        let out = Self::build_command(exe, &args)
-            .current_dir(cwd)
+    async fn run_short_command(
+        &self,
+        exe: &Path,
+        args: &[String],
+        timeout: Duration,
+    ) -> Result<(bool, String, String)> {
+        let mut child = self
+            .build_command(exe, args)
+            .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .output()
-            .await
-            .ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        let text = String::from_utf8_lossy(&out.stdout);
-        for line in text.lines() {
-            let trimmed = line.trim();
-            if !trimmed.is_empty() && !trimmed.contains(' ') {
-                return Some(trimmed.to_string());
+            .stderr(Stdio::piped())
+            .spawn()
+            .with_context(|| format!("无法启动 Cursor CLI: {}", exe.display()))?;
+
+        let pid = child.id();
+        let mut stdout = child.stdout.take().context("missing stdout")?;
+        let mut stderr = child.stderr.take().context("missing stderr")?;
+
+        let out_task = tokio::spawn(async move {
+            let mut buf = Vec::new();
+            let _ = stdout.read_to_end(&mut buf).await;
+            String::from_utf8_lossy(&buf).to_string()
+        });
+        let err_task = tokio::spawn(async move {
+            let mut buf = Vec::new();
+            let _ = stderr.read_to_end(&mut buf).await;
+            String::from_utf8_lossy(&buf).to_string()
+        });
+
+        let status = match tokio::time::timeout(timeout, child.wait()).await {
+            Ok(Ok(s)) => s,
+            Ok(Err(e)) => {
+                if let Some(p) = pid {
+                    kill_process_tree(p).await;
+                }
+                return Err(e.into());
             }
-        }
-        None
+            Err(_) => {
+                if let Some(p) = pid {
+                    kill_process_tree(p).await;
+                }
+                let _ = child.kill().await;
+                let out = tokio::time::timeout(Duration::from_millis(500), out_task)
+                    .await
+                    .ok()
+                    .and_then(|r| r.ok())
+                    .unwrap_or_default();
+                let err = tokio::time::timeout(Duration::from_millis(500), err_task)
+                    .await
+                    .ok()
+                    .and_then(|r| r.ok())
+                    .unwrap_or_default();
+                return Ok((false, out, err));
+            }
+        };
+
+        let out = out_task.await.unwrap_or_default();
+        let err = err_task.await.unwrap_or_default();
+        Ok((status.success(), out, err))
     }
 
     fn compose_prompt(ctx: &TaskContext) -> String {
@@ -177,40 +284,58 @@ impl AgentRunner for CursorCliRunner {
             };
         };
 
-        let out = Self::build_command(&exe, &["--version".to_string()])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .output()
-            .await;
-
-        match out {
-            Ok(o) if o.status.success() => {
-                let ver = String::from_utf8_lossy(&o.stdout).trim().to_string();
-                RunnerHealth {
+        let ver = match self
+            .run_short_command(&exe, &["--version".to_string()], Duration::from_secs(8))
+            .await
+        {
+            Ok((true, out, _)) => out.trim().to_string(),
+            Ok((false, _, err)) => {
+                return RunnerHealth {
                     engine: "cursor".into(),
-                    available: true,
+                    available: false,
                     executable: exe.display().to_string(),
-                    version: ver,
-                    message: "Cursor Agent CLI 就绪".into(),
+                    version: String::new(),
+                    message: format!("执行 --version 失败: {}", err.trim()),
+                };
+            }
+            Err(e) => {
+                return RunnerHealth {
+                    engine: "cursor".into(),
+                    available: false,
+                    executable: exe.display().to_string(),
+                    version: String::new(),
+                    message: format!("无法启动 Cursor CLI: {e}"),
+                };
+            }
+        };
+
+        // 如果未设置 API Key，进一步通过 `whoami` 确认本机 CLI 已登录，避免执行时才报未认证。
+        if self.effective_api_key().is_none() {
+            if let Ok((_, out, err)) = self
+                .run_short_command(&exe, &["whoami".to_string()], Duration::from_secs(8))
+                .await
+            {
+                let combined = format!("{out}\n{err}").to_ascii_lowercase();
+                if combined.contains("not logged in")
+                    || combined.contains("authentication required")
+                {
+                    return RunnerHealth {
+                        engine: "cursor".into(),
+                        available: false,
+                        executable: exe.display().to_string(),
+                        version: ver,
+                        message: "Cursor CLI 已安装但尚未登录，请点击「登录 Cursor」或在设置中填写 API Key".into(),
+                    };
                 }
             }
-            Ok(o) => RunnerHealth {
-                engine: "cursor".into(),
-                available: false,
-                executable: exe.display().to_string(),
-                version: String::new(),
-                message: format!(
-                    "执行 --version 失败: {}",
-                    String::from_utf8_lossy(&o.stderr).trim()
-                ),
-            },
-            Err(e) => RunnerHealth {
-                engine: "cursor".into(),
-                available: false,
-                executable: exe.display().to_string(),
-                version: String::new(),
-                message: format!("无法启动 Cursor CLI: {e}"),
-            },
+        }
+
+        RunnerHealth {
+            engine: "cursor".into(),
+            available: true,
+            executable: exe.display().to_string(),
+            version: ver,
+            message: "Cursor Agent CLI 已登录就绪".into(),
         }
     }
 
@@ -219,18 +344,12 @@ impl AgentRunner for CursorCliRunner {
         let Some(exe) = self.resolve_executable() else {
             return models;
         };
-        let Ok(out) = Self::build_command(&exe, &["--list-models".to_string()])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .output()
+        let Ok((true, text, _)) = self
+            .run_short_command(&exe, &["--list-models".to_string()], Duration::from_secs(8))
             .await
         else {
             return models;
         };
-        if !out.status.success() {
-            return models;
-        }
-        let text = String::from_utf8_lossy(&out.stdout);
         for line in text.lines() {
             let trimmed = line.trim();
             if trimmed.is_empty()
@@ -243,7 +362,9 @@ impl AgentRunner for CursorCliRunner {
             // 形如 "composer-2.5 - Composer 2.5" -> 取首个 token
             if let Some(id) = trimmed.split_whitespace().next() {
                 if id != "auto"
-                    && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == '_')
+                    && id
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == '_')
                     && !models.iter().any(|m| m == id)
                 {
                     models.push(id.to_string());
@@ -265,15 +386,7 @@ impl AgentRunner for CursorCliRunner {
 
         let session_id = ctx.payload.session_id.clone();
         let task_id = ctx.payload.task_id.clone();
-
-        // 若尚未绑定 Cursor 原生 chat_id，先创建并回报云端，实现跨轮记忆。
-        let mut chat_id = ctx.payload.engine_chat_id.trim().to_string();
-        if chat_id.is_empty() {
-            if let Some(created) = self.create_chat_id(&exe, &ctx.resolved_cwd).await {
-                chat_id = created.clone();
-                sink.on_session_bound(&session_id, &created).await;
-            }
-        }
+        let chat_id = ctx.payload.engine_chat_id.trim().to_string();
 
         let mut args = vec![
             "-p".to_string(),
@@ -285,6 +398,7 @@ impl AgentRunner for CursorCliRunner {
             ctx.resolved_cwd.display().to_string(),
         ];
 
+        // 仅在已有历史 Cursor chat_id 时传 --resume；首轮由 CLI 自动创建并通过 system.session_id 回报。
         if !chat_id.is_empty() {
             args.push("--resume".to_string());
             args.push(chat_id);
@@ -314,7 +428,8 @@ impl AgentRunner for CursorCliRunner {
         let prompt = Self::compose_prompt(&ctx);
         args.push(prompt);
 
-        let mut child = Self::build_command(&exe, &args)
+        let mut child = self
+            .build_command(&exe, &args)
             .current_dir(&ctx.resolved_cwd)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -421,6 +536,8 @@ impl AgentRunner for CursorCliRunner {
                                             json!({ "duration_ms": duration_ms }),
                                         ).await;
                                     }
+                                    // 收到终态事件后立刻退出读取循环，防止 CLI 残留句柄挂死任务。
+                                    break;
                                 }
                                 ParsedStreamEvent::RawFallback(text) => {
                                     debug!("cursor raw line: {text}");
@@ -438,16 +555,37 @@ impl AgentRunner for CursorCliRunner {
         }
 
         flush_pending(&mut pending_text, &sink, &session_id, &task_id).await;
-        let status = child.wait().await?;
-        let stderr_text = stderr_task.await.unwrap_or_default();
+
+        let exit_status = if emitted_terminal {
+            match tokio::time::timeout(Duration::from_secs(2), child.wait()).await {
+                Ok(Ok(s)) => Some(s),
+                _ => {
+                    if let Some(p) = pid {
+                        kill_process_tree(p).await;
+                    }
+                    let _ = child.kill().await;
+                    None
+                }
+            }
+        } else {
+            Some(child.wait().await?)
+        };
+
+        let stderr_text = tokio::time::timeout(Duration::from_secs(1), stderr_task)
+            .await
+            .ok()
+            .and_then(|r| r.ok())
+            .unwrap_or_default();
 
         if !emitted_terminal {
-            if status.success() {
+            let ok = exit_status.is_some_and(|s| s.success());
+            if ok {
                 sink.emit(&session_id, &task_id, EventKind::TaskDone, json!({}))
                     .await;
             } else {
+                let code = exit_status.and_then(|s| s.code());
                 let msg = if stderr_text.trim().is_empty() {
-                    format!("Cursor Agent 异常退出（code={:?}）", status.code())
+                    format!("Cursor Agent 异常退出（code={code:?}）")
                 } else {
                     stderr_text.trim().to_string()
                 };
@@ -462,6 +600,57 @@ impl AgentRunner for CursorCliRunner {
         }
         Ok(())
     }
+}
+
+/// 在 Windows 上直接解析 `agent.cmd` 旁边的 `versions/<latest>/node.exe + index.js`，
+/// 避免 `cmd.exe -> powershell.exe -> node.exe` 多层包装导致的中文/引号转义问题与进程残留。
+#[cfg(target_os = "windows")]
+fn resolve_direct_node_entry(exe: &Path) -> Option<(PathBuf, PathBuf)> {
+    let dir = exe.parent()?;
+    let direct_node = dir.join("node.exe");
+    let direct_idx = dir.join("index.js");
+    if direct_node.is_file() && direct_idx.is_file() {
+        return Some((direct_node, direct_idx));
+    }
+
+    let versions_dir = dir.join("versions");
+    let entries = std::fs::read_dir(&versions_dir).ok()?;
+    let mut best: Option<((u32, u32, u32), PathBuf, PathBuf)> = None;
+
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if !p.is_dir() {
+            continue;
+        }
+        let Some(name) = p.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let Some(ver_key) = parse_version_dir_name(name) else {
+            continue;
+        };
+        let node = p.join("node.exe");
+        let idx = p.join("index.js");
+        if node.is_file() && idx.is_file() {
+            if best.as_ref().is_none_or(|(k, _, _)| ver_key > *k) {
+                best = Some((ver_key, node, idx));
+            }
+        }
+    }
+
+    best.map(|(_, node, idx)| (node, idx))
+}
+
+#[cfg(target_os = "windows")]
+fn parse_version_dir_name(name: &str) -> Option<(u32, u32, u32)> {
+    let date_part = name.split('-').next()?;
+    let mut parts = date_part.split('.');
+    let y = parts.next()?.parse::<u32>().ok()?;
+    let m = parts.next()?.parse::<u32>().ok()?;
+    let d = parts.next()?.parse::<u32>().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((y, m, d))
 }
 
 async fn flush_pending(

@@ -6,6 +6,7 @@ import { QRCodeSVG } from "qrcode.react";
 import {
   Activity,
   FolderOpen,
+  KeyRound,
   LayoutDashboard,
   Pause,
   Play,
@@ -38,7 +39,9 @@ export default function App() {
   const [serverUrl, setServerUrl] = useState("");
   const [machineName, setMachineName] = useState("");
   const [cursorPath, setCursorPath] = useState("");
+  const [cursorApiKey, setCursorApiKey] = useState("");
   const [defaultMode, setDefaultMode] = useState<ExecMode>("agent");
+  const [defaultCwdInput, setDefaultCwdInput] = useState("");
 
   const loadHealth = async () => {
     try {
@@ -55,12 +58,15 @@ export default function App() {
       setServerUrl(s.config.server_url);
       setMachineName(s.config.machine_name);
       setCursorPath(s.config.cursor_cli_path ?? "");
+      setCursorApiKey(s.config.cursor_api_key ?? "");
       setDefaultMode(s.config.default_mode);
+      setDefaultCwdInput(s.config.default_cwd ?? "");
     });
     loadHealth();
 
     const unlistenPromise = listen<AppSnapshot>("xi://state", (ev) => {
       setSnap(ev.payload);
+      setDefaultCwdInput(ev.payload.config.default_cwd ?? "");
     });
     return () => {
       unlistenPromise.then((u) => u());
@@ -115,7 +121,11 @@ export default function App() {
   };
 
   const addWorkspace = async () => {
-    const picked = await open({ directory: true, multiple: false, title: "选择允许手机访问的工作目录" });
+    const picked = await open({
+      directory: true,
+      multiple: false,
+      title: "选择允许手机访问的工作目录",
+    });
     if (typeof picked !== "string" || !picked) return;
     const next = Array.from(new Set([...snap.config.workspaces, picked]));
     await invoke("update_settings", {
@@ -124,6 +134,17 @@ export default function App() {
         default_cwd: snap.config.default_cwd || picked,
       },
     });
+  };
+
+  const pickDefaultWorkspace = async () => {
+    const picked = await open({
+      directory: true,
+      multiple: false,
+      defaultPath: snap.config.default_cwd || undefined,
+      title: "选择默认工作区目录",
+    });
+    if (typeof picked !== "string" || !picked) return;
+    await setDefaultWorkspace(picked);
   };
 
   const removeWorkspace = async (dir: string) => {
@@ -136,7 +157,17 @@ export default function App() {
   };
 
   const setDefaultWorkspace = async (dir: string) => {
-    await invoke("update_settings", { input: { default_cwd: dir } });
+    const trimmed = dir.trim();
+    if (!trimmed) return;
+    await invoke("update_settings", { input: { default_cwd: trimmed } });
+  };
+
+  const launchCursorLogin = async () => {
+    try {
+      await invoke("launch_cursor_login");
+    } catch (e) {
+      alert(`启动登录失败：${String(e)}`);
+    }
   };
 
   const saveSettings = async () => {
@@ -147,6 +178,7 @@ export default function App() {
           server_url: serverUrl,
           machine_name: machineName,
           cursor_cli_path: cursorPath,
+          cursor_api_key: cursorApiKey,
           default_mode: defaultMode,
         },
       });
@@ -271,8 +303,13 @@ export default function App() {
                     {snap.config.paused ? "已暂停" : statusLabel[snap.status]}
                   </span>
                 </div>
-                <div style={{ marginTop: 14 }} className="muted">
-                  默认工作区：<span className="mono">{snap.config.default_cwd || "未设置"}</span>
+                <div className="row-between" style={{ marginTop: 14 }}>
+                  <div className="muted">
+                    默认工作区：<span className="mono">{snap.config.default_cwd || "未设置"}</span>
+                  </div>
+                  <button className="btn" onClick={pickDefaultWorkspace}>
+                    <FolderOpen size={14} /> 修改默认工作区
+                  </button>
                 </div>
               </div>
             )}
@@ -296,6 +333,11 @@ export default function App() {
                   <span className={`badge ${health?.available ? "ok" : "error"}`}>
                     {health?.available ? "已就绪" : "未就绪"}
                   </span>
+                  {health && !health.available && health.executable && (
+                    <button className="btn btn-primary" onClick={launchCursorLogin}>
+                      <KeyRound size={14} /> 登录 Cursor
+                    </button>
+                  )}
                   <button className="btn" onClick={loadHealth}>
                     <RefreshCw size={14} /> 重新检测
                   </button>
@@ -366,6 +408,47 @@ export default function App() {
                 <FolderOpen size={14} /> 添加允许目录
               </button>
             </div>
+
+            <div className="card">
+              <div className="row-between" style={{ marginBottom: 10 }}>
+                <div>
+                  <h2 className="card-title" style={{ marginBottom: 2 }}>
+                    默认工作区
+                  </h2>
+                  <div className="muted">
+                    手机端新建会话或未指定目录时，Agent 默认在此目录下运行（修改后会自动加入下方白名单）。
+                  </div>
+                </div>
+                <button className="btn btn-primary" onClick={pickDefaultWorkspace}>
+                  <FolderOpen size={14} /> 选择目录
+                </button>
+              </div>
+              <div className="row">
+                <input
+                  className="mono"
+                  style={{
+                    flex: 1,
+                    padding: "9px 12px",
+                    borderRadius: 7,
+                    border: "1px solid var(--border-dim)",
+                  }}
+                  value={defaultCwdInput}
+                  onChange={(e) => setDefaultCwdInput(e.target.value)}
+                  placeholder="输入默认工作区路径，例如 D:\GitHub\aiquant"
+                />
+                <button
+                  className="btn"
+                  disabled={
+                    !defaultCwdInput.trim() ||
+                    defaultCwdInput.trim() === snap.config.default_cwd
+                  }
+                  onClick={() => setDefaultWorkspace(defaultCwdInput)}
+                >
+                  保存默认
+                </button>
+              </div>
+            </div>
+
             <div className="card">
               <div className="muted" style={{ marginBottom: 12 }}>
                 安全护栏：手机端只能访问下方白名单内的目录及其子目录，防止越权修改系统文件。
@@ -422,6 +505,15 @@ export default function App() {
                   value={cursorPath}
                   placeholder="例如 C:\Users\...\AppData\Local\cursor-agent\agent.cmd"
                   onChange={(e) => setCursorPath(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label>Cursor API Key（可选；留空则使用本机 agent login 登录态）</label>
+                <input
+                  type="password"
+                  value={cursorApiKey}
+                  placeholder="key_...（可在 cursor.com/dashboard 创建，或点击总览页「登录 Cursor」）"
+                  onChange={(e) => setCursorApiKey(e.target.value)}
                 />
               </div>
               <button className="btn btn-primary" disabled={saving} onClick={saveSettings}>

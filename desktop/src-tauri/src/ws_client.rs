@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use async_trait::async_trait;
-use chrono::Utc;
+use chrono::Local;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -323,7 +323,7 @@ async fn execute_run_task(
         session_id: payload.session_id.clone(),
         workspace: resolved_cwd.display().to_string(),
         prompt_preview: preview,
-        started_at: Utc::now().format("%H:%M:%S").to_string(),
+        started_at: Local::now().format("%H:%M:%S").to_string(),
     });
 
     let task_id = payload.task_id.clone();

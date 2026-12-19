@@ -33,6 +33,14 @@ async fn check_cursor_health(state: State<'_, Arc<AppState>>) -> Result<RunnerHe
 }
 
 #[tauri::command]
+fn launch_cursor_login(state: State<'_, Arc<AppState>>) -> Result<(), String> {
+    state
+        .cursor_runner
+        .launch_login()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn request_pair_code(state: State<'_, Arc<AppState>>) -> Result<PairRequestResp, String> {
     let cfg = state.config();
     let url = format!("{}/v1/xi/pair/request", cfg.normalized_server_url());
@@ -102,6 +110,7 @@ struct UpdateSettingsInput {
     default_model: Option<String>,
     default_mode: Option<ExecMode>,
     cursor_cli_path: Option<String>,
+    cursor_api_key: Option<String>,
     paused: Option<bool>,
 }
 
@@ -122,11 +131,16 @@ fn update_settings(
                     c.machine_name = v.trim().to_string();
                 }
             }
-            if let Some(v) = input.default_cwd {
-                c.default_cwd = v.trim().to_string();
-            }
             if let Some(v) = input.workspaces {
                 c.workspaces = v;
+            }
+            if let Some(v) = input.default_cwd {
+                let cleaned = v.trim().to_string();
+                c.default_cwd = cleaned.clone();
+                // 默认工作区自动纳入白名单，避免修改默认目录后被安全护栏自我拦截。
+                if !cleaned.is_empty() && !c.workspaces.iter().any(|w| w.eq_ignore_ascii_case(&cleaned)) {
+                    c.workspaces.insert(0, cleaned);
+                }
             }
             if let Some(v) = input.default_model {
                 if !v.trim().is_empty() {
@@ -138,6 +152,13 @@ fn update_settings(
             }
             if let Some(v) = input.cursor_cli_path {
                 c.cursor_cli_path = if v.trim().is_empty() {
+                    None
+                } else {
+                    Some(v.trim().to_string())
+                };
+            }
+            if let Some(v) = input.cursor_api_key {
+                c.cursor_api_key = if v.trim().is_empty() {
                     None
                 } else {
                     Some(v.trim().to_string())
@@ -246,6 +267,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
             check_cursor_health,
+            launch_cursor_login,
             request_pair_code,
             poll_pair_code,
             update_settings,

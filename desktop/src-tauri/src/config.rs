@@ -19,6 +19,8 @@ pub struct DesktopConfig {
     pub default_model: String,
     pub default_mode: ExecMode,
     pub cursor_cli_path: Option<String>,
+    #[serde(default)]
+    pub cursor_api_key: Option<String>,
     pub paused: bool,
 }
 
@@ -45,6 +47,7 @@ impl Default for DesktopConfig {
             default_model: "auto".to_string(),
             default_mode: ExecMode::Agent,
             cursor_cli_path: None,
+            cursor_api_key: None,
             paused: false,
         }
     }

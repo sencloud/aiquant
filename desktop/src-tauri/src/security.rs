@@ -5,8 +5,25 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Result};
-use chrono::Utc;
+use chrono::Local;
 use serde::Serialize;
+
+/// 去除 Windows `fs::canonicalize` 附加的 `\\?\` UNC verbatim 路径前缀，
+/// 避免展示丑陋以及 `cmd.exe` / Node CLI / Git 工具因 verbatim 路径报错。
+pub fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(s) = path.to_str() {
+            if let Some(unc) = s.strip_prefix(r"\\?\UNC\") {
+                return PathBuf::from(format!(r"\\{unc}"));
+            }
+            if let Some(rest) = s.strip_prefix(r"\\?\") {
+                return PathBuf::from(rest);
+            }
+        }
+    }
+    path
+}
 
 /// WorkspaceGuard 校验远程请求的目标目录是否落在允许的工作区白名单内，
 /// 阻断目录穿越（`..`）与越权系统路径访问。
@@ -26,7 +43,7 @@ impl WorkspaceGuard {
             .map_err(|e| anyhow::anyhow!("工作目录不存在或无法访问 ({target_raw}): {e}"))?;
 
         if !target.is_dir() {
-            bail!("目标路径不是目录: {}", target.display());
+            bail!("目标路径不是目录: {}", strip_verbatim_prefix(target).display());
         }
 
         // 若未配置白名单，仅允许 fallback 目录树；若配置了白名单，必须在任一白名单根目录之内。
@@ -39,13 +56,13 @@ impl WorkspaceGuard {
         for root in roots {
             if let Ok(canon_root) = fs::canonicalize(Path::new(root)) {
                 if target == canon_root || target.starts_with(&canon_root) {
-                    return Ok(target);
+                    return Ok(strip_verbatim_prefix(target));
                 }
             }
         }
         bail!(
             "安全拦截：目录 {} 不在桌面端允许的工作区白名单中",
-            target.display()
+            strip_verbatim_prefix(target).display()
         )
     }
 }
@@ -75,7 +92,7 @@ impl AuditLogger {
 
     pub fn record(&self, kind: &str, session_id: &str, task_id: &str, workspace: &str, detail: &str) {
         let entry = AuditEntry {
-            ts: Utc::now().to_rfc3339(),
+            ts: Local::now().to_rfc3339(),
             kind,
             session_id,
             task_id,
@@ -104,12 +121,14 @@ mod tests {
         fs::create_dir_all(&outside).unwrap();
 
         let roots = vec![allowed.to_string_lossy().to_string()];
-        assert!(WorkspaceGuard::resolve_allowed(
+        let resolved = WorkspaceGuard::resolve_allowed(
             &sub.to_string_lossy(),
             &roots,
-            &allowed.to_string_lossy()
+            &allowed.to_string_lossy(),
         )
-        .is_ok());
+        .unwrap();
+        assert!(!resolved.to_string_lossy().starts_with(r"\\?\"));
+
         assert!(WorkspaceGuard::resolve_allowed(
             &outside.to_string_lossy(),
             &roots,

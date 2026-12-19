@@ -3,7 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, RwLock};
 
-use chrono::Utc;
+use chrono::Local;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::Notify;
@@ -74,7 +74,10 @@ impl AppState {
         let cfg = store.load()?;
         let audit = AuditLogger::new(store.data_dir());
 
-        let cursor_runner = Arc::new(CursorCliRunner::new(cfg.cursor_cli_path.clone()));
+        let cursor_runner = Arc::new(CursorCliRunner::new(
+            cfg.cursor_cli_path.clone(),
+            cfg.cursor_api_key.clone(),
+        ));
         let mut registry = RunnerRegistry::new("cursor");
         registry.register(cursor_runner.clone());
 
@@ -125,6 +128,8 @@ impl AppState {
         };
         self.cursor_runner
             .set_custom_path(next.cursor_cli_path.clone());
+        self.cursor_runner
+            .set_api_key(next.cursor_api_key.clone());
         self.store.save(&next)?;
         self.emit_snapshot();
         Ok(next)
@@ -179,7 +184,7 @@ impl AppState {
     ) {
         let item = ActivityItem {
             id: uuid::Uuid::new_v4().to_string(),
-            ts: Utc::now().format("%H:%M:%S").to_string(),
+            ts: Local::now().format("%H:%M:%S").to_string(),
             level: level.to_string(),
             title: title.into(),
             detail: detail.into(),
