@@ -123,10 +123,19 @@ impl CursorCliRunner {
         };
         #[cfg(target_os = "windows")]
         {
-            let exe_str = exe.display().to_string();
-            let script = format!("\"{exe_str}\" login");
-            std::process::Command::new("cmd")
-                .args(["/C", "start", "Cursor Agent 登录", "cmd", "/K", &script])
+            use std::os::windows::process::CommandExt;
+            const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+            let ps_cmd = if let Some((node_exe, index_js)) = resolve_direct_node_entry(&exe) {
+                let n = node_exe.display().to_string().replace('\'', "''");
+                let i = index_js.display().to_string().replace('\'', "''");
+                format!("& '{n}' '{i}' login")
+            } else {
+                let e = exe.display().to_string().replace('\'', "''");
+                format!("& '{e}' login")
+            };
+            std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NoExit", "-Command", &ps_cmd])
+                .creation_flags(CREATE_NEW_CONSOLE)
                 .spawn()
                 .context("无法打开终端执行 agent login")?;
             Ok(())
