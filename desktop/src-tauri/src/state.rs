@@ -162,17 +162,44 @@ impl AppState {
     }
 
     pub fn cancel_task(&self, task_id: &str) -> bool {
-        let found = {
+        self.cancel_task_or_session(task_id, "")
+    }
+
+    /// 优先按 `task_id` 取消任务；若未命中（例如重连/状态漂移）且传入了 `session_id`，
+    /// 则按会话取消该会话下全部运行中的任务，确保子进程彻底终止不残留。
+    pub fn cancel_task_or_session(&self, task_id: &str, session_id: &str) -> bool {
+        let targets: Vec<(String, CancellationToken)> = {
             let guard = self.active_tasks.read().unwrap();
-            guard.get(task_id).map(|(_, tok)| tok.clone())
+            if !task_id.is_empty() {
+                if let Some((_, tok)) = guard.get(task_id) {
+                    vec![(task_id.to_string(), tok.clone())]
+                } else if !session_id.is_empty() {
+                    guard
+                        .iter()
+                        .filter(|(_, (info, _))| info.session_id == session_id)
+                        .map(|(id, (_, tok))| (id.clone(), tok.clone()))
+                        .collect()
+                } else {
+                    Vec::new()
+                }
+            } else if !session_id.is_empty() {
+                guard
+                    .iter()
+                    .filter(|(_, (info, _))| info.session_id == session_id)
+                    .map(|(id, (_, tok))| (id.clone(), tok.clone()))
+                    .collect()
+            } else {
+                Vec::new()
+            }
         };
-        if let Some(tok) = found {
-            tok.cancel();
-            self.push_activity("warn", "已请求停止任务", task_id, Some(task_id.to_string()));
-            true
-        } else {
-            false
+        if targets.is_empty() {
+            return false;
         }
+        for (id, tok) in targets {
+            tok.cancel();
+            self.push_activity("warn", "已请求停止任务", &id, Some(id.clone()));
+        }
+        true
     }
 
     pub fn push_activity(

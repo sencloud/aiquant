@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../models/xi.dart';
 import '../services/xi_service.dart';
@@ -239,7 +241,26 @@ class XiState extends ChangeNotifier {
   Future<void> stopActiveTask() async {
     final s = activeSession;
     if (s == null) return;
-    await _gateway.cancelTask(s.id, taskId: s.activeTaskId);
+    final runningTurnId =
+        turns.isNotEmpty && turns.last.isRunning ? turns.last.taskId : '';
+    final targetTaskId =
+        s.activeTaskId.isNotEmpty ? s.activeTaskId : runningTurnId;
+
+    await _gateway.cancelTask(s.id, taskId: targetTaskId);
+
+    // 后端已同步落库 task_cancelled 并释放会话锁；此处立即拉一次增量历史确保 UI 瞬时解除转圈。
+    _replaceSession(s.copyWith(status: 'idle', activeTaskId: ''));
+    try {
+      final existing = _eventsBySession.putIfAbsent(s.id, () => []);
+      final afterSeq = existing.isEmpty ? 0 : existing.last.seq;
+      final delta = await _gateway.listHistory(s.id, afterSeq: afterSeq);
+      for (final ev in delta) {
+        _ingestEvent(s.id, ev);
+      }
+    } catch (_) {
+      // 忽略补拉异常，SSE 会继续同步
+    }
+    _safeNotify();
   }
 
   Future<XiDirListing> browseRemoteDir(String machineId, {String? path}) async {
@@ -283,6 +304,25 @@ class XiState extends ChangeNotifier {
     final bytes = await _gateway.downloadFileBytes(fileId);
     _fileCache[fileId] = bytes;
     return bytes;
+  }
+
+  /// 下载文档/产物到本地临时缓存目录并保留原始文件名，供原生预览器与系统分享直接打开。
+  Future<File> downloadArtifactToTempFile(XiAttachment artifact) async {
+    final baseDir = await getTemporaryDirectory();
+    final safeName = artifact.filename
+        .replaceAll(RegExp(r'[/\\:*?"<>|]'), '_')
+        .trim();
+    final dir = Directory('${baseDir.path}/xi_artifacts/${artifact.fileId}');
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    final target = File('${dir.path}/${safeName.isEmpty ? 'document.bin' : safeName}');
+    if (await target.exists() && await target.length() > 0) {
+      return target;
+    }
+    final bytes = await loadFileBytes(artifact.fileId);
+    await target.writeAsBytes(bytes, flush: true);
+    return target;
   }
 
   /// 登出时清空本地内存态与长连接。

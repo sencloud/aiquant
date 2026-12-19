@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -595,7 +596,8 @@ func serveXiFile(w http.ResponseWriter, r *http.Request, d *Deps, userID int64, 
 	}
 	defer f.Close()
 	w.Header().Set("Content-Type", rec.MimeType)
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, filepath.Base(rec.Filename)))
+	escaped := url.PathEscape(filepath.Base(rec.Filename))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"; filename*=UTF-8''%s`, escaped, escaped))
 	http.ServeContent(w, r, rec.Filename, time.UnixMilli(rec.CreatedAt), f)
 }
 

@@ -11,6 +11,7 @@ import '../../state/auth_state.dart';
 import '../../state/xi_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/wk_kit.dart';
+import 'widgets/xi_artifact_viewer.dart';
 import 'widgets/xi_pair_sheet.dart';
 import 'widgets/xi_session_sheet.dart';
 import 'widgets/xi_turn_card.dart';
@@ -33,7 +34,12 @@ class _XiScreenState extends State<XiScreen> {
   bool _loadedForSignedIn = false;
   bool _capturingScreen = false;
   bool _uploading = false;
+  bool _stopping = false;
   int _lastTurnCount = 0;
+
+  void _dismissKeyboard() {
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
 
   static const _quickPrompts = <String>[
     '查看当前目录 git 状态和最近改动',
@@ -87,6 +93,7 @@ class _XiScreenState extends State<XiScreen> {
   Future<void> _send({String? preset, XiExecMode? overrideMode}) async {
     final text = (preset ?? _input.text).trim();
     if (text.isEmpty && _pendingFiles.isEmpty) return;
+    _dismissKeyboard();
 
     final xi = context.read<XiState>();
     final fileIds = _pendingFiles.map((e) => e.fileId).toList();
@@ -105,6 +112,24 @@ class _XiScreenState extends State<XiScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
       );
+    }
+  }
+
+  Future<void> _stopTask() async {
+    if (_stopping) return;
+    _dismissKeyboard();
+    setState(() => _stopping = true);
+    try {
+      await context.read<XiState>().stopActiveTask();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('停止任务失败：${e.toString().replaceFirst('Exception: ', '')}'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _stopping = false);
     }
   }
 
@@ -255,7 +280,10 @@ class _XiScreenState extends State<XiScreen> {
       _scrollToBottom();
     }
 
-    return Scaffold(
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: _dismissKeyboard,
+      child: Scaffold(
       key: const ValueKey('xi-screen'),
       backgroundColor: AppColors.bgBase,
       appBar: AppBar(
@@ -417,12 +445,16 @@ class _XiScreenState extends State<XiScreen> {
                   )
                 : ListView.builder(
                     controller: _scroll,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.all(AppSpace.md),
                     itemCount: turns.length,
                     itemBuilder: (_, i) {
                       final turn = turns[i];
                       return XiTurnCard(
                         turn: turn,
+                        onOpenArtifact: (att) =>
+                            openXiArtifact(context, xi, att),
                         onApprovePlan: turn.canExecutePlan
                             ? () => _send(
                                   preset: '按上面确认的方案开始执行并验证结果。',
@@ -438,16 +470,19 @@ class _XiScreenState extends State<XiScreen> {
             controller: _input,
             running: xi.activeRunning,
             sending: xi.sending,
+            stopping: _stopping,
             uploading: _uploading,
             pendingFiles: _pendingFiles,
             onRemoveFile: (id) => setState(
               () => _pendingFiles.removeWhere((f) => f.fileId == id),
             ),
             onPickImage: _pickImage,
+            onDismissKeyboard: _dismissKeyboard,
             onSend: () => _send(),
-            onStop: () => xi.stopActiveTask(),
+            onStop: _stopTask,
           ),
         ],
+      ),
       ),
     );
   }
@@ -553,6 +588,7 @@ class _EmptyCommandCenter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(AppSpace.xl),
       children: [
         const SizedBox(height: AppSpace.xl),
@@ -625,10 +661,12 @@ class _ComposerBar extends StatelessWidget {
     required this.controller,
     required this.running,
     required this.sending,
+    required this.stopping,
     required this.uploading,
     required this.pendingFiles,
     required this.onRemoveFile,
     required this.onPickImage,
+    required this.onDismissKeyboard,
     required this.onSend,
     required this.onStop,
   });
@@ -636,16 +674,19 @@ class _ComposerBar extends StatelessWidget {
   final TextEditingController controller;
   final bool running;
   final bool sending;
+  final bool stopping;
   final bool uploading;
   final List<XiAttachment> pendingFiles;
   final ValueChanged<String> onRemoveFile;
   final VoidCallback onPickImage;
+  final VoidCallback onDismissKeyboard;
   final VoidCallback onSend;
   final VoidCallback onStop;
 
   @override
   Widget build(BuildContext context) {
     final hasText = controller.text.trim().isNotEmpty || pendingFiles.isNotEmpty;
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: AppColors.bgSurface,
@@ -682,20 +723,30 @@ class _ComposerBar extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  IconButton(
-                    tooltip: '发图片给电脑',
-                    icon: uploading
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Icon(
-                            Icons.image_outlined,
-                            color: AppColors.textSecondary,
-                          ),
-                    onPressed: (running || uploading) ? null : onPickImage,
-                  ),
+                  if (keyboardVisible)
+                    IconButton(
+                      tooltip: '收起键盘',
+                      icon: Icon(
+                        Icons.keyboard_hide_rounded,
+                        color: AppColors.textSecondary,
+                      ),
+                      onPressed: onDismissKeyboard,
+                    )
+                  else
+                    IconButton(
+                      tooltip: '发图片给电脑',
+                      icon: uploading
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(
+                              Icons.image_outlined,
+                              color: AppColors.textSecondary,
+                            ),
+                      onPressed: (running || uploading) ? null : onPickImage,
+                    ),
                   Expanded(
                     child: TextField(
                       key: const ValueKey('xi-composer-input'),
@@ -726,9 +777,18 @@ class _ComposerBar extends StatelessWidget {
                           vertical: 10,
                         ),
                       ),
-                      onPressed: onStop,
-                      icon: const Icon(Icons.stop_rounded, size: 18),
-                      label: const Text('停止'),
+                      onPressed: stopping ? null : onStop,
+                      icon: stopping
+                          ? const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.stop_rounded, size: 18),
+                      label: Text(stopping ? '停止中' : '停止'),
                     )
                   else
                     FilledButton(

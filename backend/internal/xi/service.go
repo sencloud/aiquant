@@ -443,6 +443,8 @@ func (s *Service) DispatchTask(ctx context.Context, userID int64, sessionID stri
 }
 
 // CancelTask 手机端主动终止当前会话正在执行的任务。
+// 无论桌面端是否在线或是否刚好重启丢失内存态，云端都会立即写入 task_cancelled 并释放会话锁，
+// 同时若桌面端在线则下发 cancel_task 通知电脑立即终止子进程树，彻底杜绝“无法停止/永久转圈”。
 func (s *Service) CancelTask(ctx context.Context, userID int64, sessionID, taskID string) error {
 	sess, err := s.GetOwnedSession(ctx, userID, sessionID)
 	if err != nil {
@@ -452,6 +454,10 @@ func (s *Service) CancelTask(ctx context.Context, userID int64, sessionID, taskI
 		taskID = sess.ActiveTaskID
 	}
 	if taskID == "" {
+		// 兜底：若会话仍停在 running 状态但 active_task_id 为空，直接复位为空闲。
+		if sess.Status == SessionRunning {
+			_ = s.repo.SetSessionStatus(ctx, sess.ID, SessionIdle, "", nowMillis())
+		}
 		return nil
 	}
 	if s.hub.IsOnline(sess.MachineID) {
@@ -459,13 +465,18 @@ func (s *Service) CancelTask(ctx context.Context, userID int64, sessionID, taskI
 			SessionID: sess.ID,
 			TaskID:    taskID,
 		})
-	} else {
-		// 电脑已离线，直接本地结单，避免会话永久卡死。
-		cancelData, _ := json.Marshal(map[string]any{"reason": "machine offline"})
-		if ev, err := s.repo.AppendEvent(ctx, sess.ID, taskID, EventTaskCancelled, cancelData, nowMillis()); err == nil {
+	}
+	if sess.Status == SessionRunning && (sess.ActiveTaskID == "" || sess.ActiveTaskID == taskID) {
+		reason := "已由用户手动停止"
+		if !s.hub.IsOnline(sess.MachineID) {
+			reason = "电脑已离线，已强制停止任务"
+		}
+		cancelData, _ := json.Marshal(map[string]any{"reason": reason})
+		now := nowMillis()
+		if ev, err := s.repo.AppendEvent(ctx, sess.ID, taskID, EventTaskCancelled, cancelData, now); err == nil {
 			s.hub.PublishEvent(*ev)
 		}
-		_ = s.repo.SetSessionStatus(ctx, sess.ID, SessionIdle, "", nowMillis())
+		_ = s.repo.SetSessionStatus(ctx, sess.ID, SessionIdle, "", now)
 	}
 	return nil
 }
@@ -490,6 +501,12 @@ func (s *Service) HandleDesktopEvent(ctx context.Context, machineID string, p Ta
 	}
 	if sess.MachineID != machineID {
 		return ErrForbidden
+	}
+	// 若该任务已被云端提前取消/结单，忽略桌面端迟到的终态回执或残余输出，避免重复写入。
+	if sess.Status != SessionRunning || (sess.ActiveTaskID != "" && p.TaskID != "" && sess.ActiveTaskID != p.TaskID) {
+		if p.Kind == EventTaskCancelled || p.Kind == EventTextDelta || p.Kind == EventThinking {
+			return nil
+		}
 	}
 	now := nowMillis()
 	ev, err := s.repo.AppendEvent(ctx, p.SessionID, p.TaskID, p.Kind, p.Data, now)
@@ -608,21 +625,30 @@ func normalizePairCode(raw string) string {
 
 func sanitizeFilename(name string) string {
 	base := filepath.Base(strings.TrimSpace(name))
-	if base == "" || base == "." || base == string(filepath.Separator) {
+	if base == "" || base == "." || base == ".." || base == string(filepath.Separator) {
 		return "file.bin"
 	}
 	var b strings.Builder
 	for _, r := range base {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') ||
-			(r >= '0' && r <= '9') || r == '.' || r == '_' || r == '-' {
-			b.WriteRune(r)
-		} else {
+		// 保留中文等 Unicode 可读字符以及常见安全符号，剔除路径分隔符与 Windows 非法文件名字符。
+		switch r {
+		case '/', '\\', ':', '*', '?', '"', '<', '>', '|':
 			b.WriteByte('_')
+		default:
+			if r < 0x20 || r == 0x7f {
+				b.WriteByte('_')
+			} else {
+				b.WriteRune(r)
+			}
 		}
 	}
-	out := b.String()
-	if len(out) > 80 {
-		out = out[len(out)-80:]
+	out := strings.TrimSpace(b.String())
+	if out == "" || out == "." || out == ".." {
+		return "file.bin"
+	}
+	runes := []rune(out)
+	if len(runes) > 96 {
+		out = string(runes[len(runes)-96:])
 	}
 	return out
 }

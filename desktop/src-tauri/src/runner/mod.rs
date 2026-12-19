@@ -6,7 +6,7 @@
 pub mod cursor_cli;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{bail, Result};
@@ -39,6 +39,7 @@ pub struct RunnerHealth {
 pub trait EventSink: Send + Sync {
     async fn on_session_bound(&self, session_id: &str, engine_chat_id: &str);
     async fn emit(&self, session_id: &str, task_id: &str, kind: EventKind, data: Value);
+    async fn on_artifact_file(&self, _session_id: &str, _task_id: &str, _path: &Path) {}
 }
 
 /// AgentRunner 是所有本地超级 Agent 执行引擎的统一策略接口。

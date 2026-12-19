@@ -231,3 +231,75 @@ func TestEndToEndPairDispatchStreamAndRPC(t *testing.T) {
 		t.Fatal("expected desktop connection to be closed on DeleteMachine")
 	}
 }
+
+func TestCancelTaskReleasesSessionImmediatelyAndPreservesChineseFilename(t *testing.T) {
+	ctx := context.Background()
+	svc, _, uid := newTestService(t)
+
+	pairReq, err := svc.RequestPair(ctx, "Win-PC", "windows", "x86_64")
+	if err != nil {
+		t.Fatalf("RequestPair: %v", err)
+	}
+	machine, err := svc.ClaimPair(ctx, uid, pairReq.Code, "")
+	if err != nil {
+		t.Fatalf("ClaimPair: %v", err)
+	}
+	sender := &memDesktopSender{}
+	svc.Hub().RegisterDesktop(machine.ID, sender)
+
+	sess, err := svc.CreateSession(ctx, uid, xi.CreateSessionInput{
+		MachineID:     machine.ID,
+		WorkspacePath: `D:\work`,
+		Mode:          xi.ModeAgent,
+	})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+
+	disp, err := svc.DispatchTask(ctx, uid, sess.ID, xi.DispatchTaskInput{Prompt: "生成分析报告"})
+	if err != nil {
+		t.Fatalf("DispatchTask: %v", err)
+	}
+
+	// 即使桌面端不回发 task_cancelled，CancelTask 也必须立即释放会话锁并落库取消事件。
+	if err := svc.CancelTask(ctx, uid, sess.ID, disp.TaskID); err != nil {
+		t.Fatalf("CancelTask: %v", err)
+	}
+	after, err := svc.GetOwnedSession(ctx, uid, sess.ID)
+	if err != nil {
+		t.Fatalf("GetOwnedSession: %v", err)
+	}
+	if after.Status != xi.SessionIdle || after.ActiveTaskID != "" {
+		t.Fatalf("expected idle session after cancel, got status=%s task=%s", after.Status, after.ActiveTaskID)
+	}
+
+	// 桌面端迟到的 task_cancelled 不应重复追加。
+	_ = svc.HandleDesktopEvent(ctx, machine.ID, xi.TaskEventPayload{
+		SessionID: sess.ID,
+		TaskID:    disp.TaskID,
+		Kind:      xi.EventTaskCancelled,
+		Data:      json.RawMessage(`{"reason":"dup"}`),
+	})
+	evs, err := svc.ListEventsAfter(ctx, uid, sess.ID, 0, 50)
+	if err != nil {
+		t.Fatalf("ListEventsAfter: %v", err)
+	}
+	cancelCount := 0
+	for _, e := range evs {
+		if e.Kind == xi.EventTaskCancelled {
+			cancelCount++
+		}
+	}
+	if cancelCount != 1 {
+		t.Fatalf("expected exactly 1 task_cancelled event, got %d", cancelCount)
+	}
+
+	// 中文文件名应保留可读字符，不变成一串下划线。
+	rec, err := svc.SaveFile(ctx, uid, sess.ID, `D:\report\省公安厅架构差距分析.docx`, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", bytes.NewReader([]byte("docx")))
+	if err != nil {
+		t.Fatalf("SaveFile: %v", err)
+	}
+	if rec.Filename != "省公安厅架构差距分析.docx" {
+		t.Fatalf("expected preserved Chinese filename, got %q", rec.Filename)
+	}
+}

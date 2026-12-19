@@ -1,6 +1,7 @@
 import CoreTelephony
 import Flutter
 import MapKit
+import QuickLook
 import UIKit
 import UserNotifications
 
@@ -10,11 +11,15 @@ import UserNotifications
   private static let channelName = "cn.singzquant.aiquant/push"
   // Dart 侧 NetworkPermissionService 监听的 channel：蜂窝/无线数据授权状态。
   private static let networkChannelName = "cn.singzquant.aiquant/network"
+  // Dart 侧「嘻」文档预览 channel：唤起系统原生 QuickLook 直接打开 docx/xlsx/pptx/pdf 等。
+  private static let docPreviewChannelName = "cn.singzquant.aiquant/doc_preview"
 
   private var pushChannel: FlutterMethodChannel?
   private var cachedToken: String?
 
   private var networkChannel: FlutterMethodChannel?
+  private var docPreviewChannel: FlutterMethodChannel?
+  private var quickLookSource: XiQuickLookDataSource?
   private let cellularData = CTCellularData()
   // 记录上一次的受限状态，仅在「未知/受限 → 可用」的真实变化时通知 Dart，
   // 避免冷启动即已授权或回调重复触发导致无意义刷新。
@@ -84,6 +89,43 @@ import UserNotifications
         }
       }
       observeCellularData()
+
+      let docChannel = FlutterMethodChannel(
+        name: AppDelegate.docPreviewChannelName,
+        binaryMessenger: controller.binaryMessenger
+      )
+      docPreviewChannel = docChannel
+      docChannel.setMethodCallHandler { [weak self] call, result in
+        guard let self = self else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        guard call.method == "openFile",
+              let args = call.arguments as? [String: Any],
+              let path = args["path"] as? String,
+              FileManager.default.fileExists(atPath: path) else {
+          result(false)
+          return
+        }
+        DispatchQueue.main.async {
+          let url = URL(fileURLWithPath: path)
+          guard QLPreviewController.canPreview(url as QLPreviewItem) else {
+            result(false)
+            return
+          }
+          let ds = XiQuickLookDataSource(url: url)
+          self.quickLookSource = ds
+          let ql = QLPreviewController()
+          ql.dataSource = ds
+          var presenter: UIViewController = controller
+          while let presented = presenter.presentedViewController {
+            presenter = presented
+          }
+          presenter.present(ql, animated: true) {
+            result(true)
+          }
+        }
+      }
     }
 
     UNUserNotificationCenter.current().delegate = self
@@ -342,5 +384,23 @@ final class FishingMapPlatformView: NSObject, FlutterPlatformView, MKMapViewDele
     guard let a = view.annotation as? FishingSpotAnnotation else { return }
     channel.invokeMethod("spotTap", arguments: ["id": a.spotId])
     mapView.deselectAnnotation(a, animated: false)
+  }
+}
+
+/// 系统原生 QuickLook 文档预览数据源（用于「嘻」一键预览电脑推送的 Word/Excel/PPT/PDF 文档）。
+private final class XiQuickLookDataSource: NSObject, QLPreviewControllerDataSource {
+  private let fileUrl: URL
+
+  init(url: URL) {
+    self.fileUrl = url
+    super.init()
+  }
+
+  func numberOfPreviewItems(in controller: QLPreviewController) -> Int {
+    return 1
+  }
+
+  func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+    return fileUrl as QLPreviewItem
   }
 }

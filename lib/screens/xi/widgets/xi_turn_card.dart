@@ -3,17 +3,20 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 
 import '../../../models/xi.dart';
 import '../../../theme/app_theme.dart';
+import 'xi_artifact_viewer.dart';
 
-/// 单轮任务渲染组件：用户指令气泡 + Cursor 执行过程（思考/工具步骤/正文/状态/方案执行按钮）。
+/// 单轮任务渲染组件：用户指令气泡 + Cursor 执行过程（思考/工具步骤/精美排版正文/生成文档卡片/方案执行按钮）。
 class XiTurnCard extends StatefulWidget {
   const XiTurnCard({
     super.key,
     required this.turn,
     this.onApprovePlan,
+    this.onOpenArtifact,
   });
 
   final XiTaskTurn turn;
   final VoidCallback? onApprovePlan;
+  final Future<void> Function(XiAttachment artifact)? onOpenArtifact;
 
   @override
   State<XiTurnCard> createState() => _XiTurnCardState();
@@ -22,6 +25,18 @@ class XiTurnCard extends StatefulWidget {
 class _XiTurnCardState extends State<XiTurnCard> {
   bool _toolsExpanded = false;
   bool _thinkingExpanded = false;
+  String? _openingFileId;
+
+  Future<void> _handleOpenArtifact(XiAttachment att) async {
+    final cb = widget.onOpenArtifact;
+    if (cb == null || _openingFileId != null) return;
+    setState(() => _openingFileId = att.fileId);
+    try {
+      await cb(att);
+    } finally {
+      if (mounted) setState(() => _openingFileId = null);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -104,6 +119,7 @@ class _XiTurnCardState extends State<XiTurnCard> {
                 if (t.thinking.isNotEmpty) ...[
                   const SizedBox(height: AppSpace.sm),
                   InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     onTap: () =>
                         setState(() => _thinkingExpanded = !_thinkingExpanded),
                     child: Container(
@@ -159,6 +175,7 @@ class _XiTurnCardState extends State<XiTurnCard> {
                 if (t.tools.isNotEmpty) ...[
                   const SizedBox(height: AppSpace.sm),
                   InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     onTap: () =>
                         setState(() => _toolsExpanded = !_toolsExpanded),
                     child: Container(
@@ -245,22 +262,12 @@ class _XiTurnCardState extends State<XiTurnCard> {
                   ),
                 ],
                 if (t.replyText.isNotEmpty) ...[
-                  const SizedBox(height: AppSpace.sm),
+                  const SizedBox(height: AppSpace.md),
                   MarkdownBody(
                     data: t.replyText,
                     selectable: true,
-                    styleSheet: MarkdownStyleSheet(
-                      p: AppType.read.copyWith(color: AppColors.textPrimary),
-                      code: TextStyle(
-                        fontSize: 13,
-                        backgroundColor: AppColors.bgRaised,
-                        fontFamilyFallback: AppType.numericFallback,
-                      ),
-                      codeblockDecoration: BoxDecoration(
-                        color: AppColors.bgRaised,
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                      ),
-                    ),
+                    softLineBreak: true,
+                    styleSheet: buildXiMarkdownStyleSheet(context),
                   ),
                 ] else if (t.isRunning) ...[
                   const SizedBox(height: AppSpace.sm),
@@ -270,17 +277,44 @@ class _XiTurnCardState extends State<XiTurnCard> {
                         .copyWith(color: AppColors.textSecondary),
                   ),
                 ],
+                if (t.artifacts.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.md),
+                  Text(
+                    '已生成的文档 / 文件',
+                    style: AppType.micro.copyWith(
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.xs + 2),
+                  for (final att in t.artifacts)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpace.xs + 2),
+                      child: _ArtifactTile(
+                        artifact: att,
+                        opening: _openingFileId == att.fileId,
+                        onTap: () => _handleOpenArtifact(att),
+                      ),
+                    ),
+                ],
                 if (t.errorMessage != null && t.errorMessage!.isNotEmpty) ...[
                   const SizedBox(height: AppSpace.sm),
                   Container(
                     padding: const EdgeInsets.all(AppSpace.sm),
                     decoration: BoxDecoration(
-                      color: AppColors.danger.withValues(alpha: 0.08),
+                      color: (t.status == XiTurnStatus.cancelled
+                              ? AppColors.warning
+                              : AppColors.danger)
+                          .withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
                     child: Text(
                       t.errorMessage!,
-                      style: AppType.caption.copyWith(color: AppColors.danger),
+                      style: AppType.caption.copyWith(
+                        color: t.status == XiTurnStatus.cancelled
+                            ? AppColors.warning
+                            : AppColors.danger,
+                      ),
                     ),
                   ),
                 ],
@@ -312,6 +346,140 @@ class _XiTurnCardState extends State<XiTurnCard> {
           : '正在${cur.name}：${cur.detail}';
     }
     return '已执行 ${tools.length} 个电脑工具步骤';
+  }
+}
+
+class _ArtifactTile extends StatelessWidget {
+  const _ArtifactTile({
+    required this.artifact,
+    required this.opening,
+    required this.onTap,
+  });
+
+  final XiAttachment artifact;
+  final bool opening;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, tint) = _iconForFile(artifact.filename);
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: opening ? null : onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.sm + 2,
+          vertical: AppSpace.sm + 2,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.bgRaised,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: AppColors.borderDim, width: 0.8),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: tint.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(icon, size: 20, color: tint),
+            ),
+            const SizedBox(width: AppSpace.sm + 2),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    artifact.filename,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.body.copyWith(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _formatBytes(artifact.sizeBytes),
+                    style: AppType.micro.copyWith(
+                      color: AppColors.textSecondary,
+                      fontFamilyFallback: AppType.numericFallback,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: AppColors.brand,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+              ),
+              child: opening
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(
+                      '打开',
+                      style: AppType.micro.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static (IconData, Color) _iconForFile(String filename) {
+    final lower = filename.toLowerCase();
+    if (lower.endsWith('.docx') || lower.endsWith('.doc')) {
+      return (Icons.description_rounded, const Color(0xFF1C49C9));
+    }
+    if (lower.endsWith('.pdf')) {
+      return (Icons.picture_as_pdf_rounded, const Color(0xFFDC2626));
+    }
+    if (lower.endsWith('.xlsx') ||
+        lower.endsWith('.xls') ||
+        lower.endsWith('.csv')) {
+      return (Icons.table_chart_rounded, const Color(0xFF15803D));
+    }
+    if (lower.endsWith('.pptx') || lower.endsWith('.ppt')) {
+      return (Icons.slideshow_rounded, const Color(0xFFD97706));
+    }
+    if (lower.endsWith('.md') ||
+        lower.endsWith('.markdown') ||
+        lower.endsWith('.txt')) {
+      return (Icons.article_rounded, const Color(0xFF0A1938));
+    }
+    if (lower.endsWith('.html') || lower.endsWith('.htm')) {
+      return (Icons.public_rounded, const Color(0xFF0284C7));
+    }
+    if (lower.endsWith('.png') ||
+        lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.webp')) {
+      return (Icons.image_rounded, const Color(0xFF7C3AED));
+    }
+    return (Icons.insert_drive_file_rounded, const Color(0xFF475569));
+  }
+
+  static String _formatBytes(int bytes) {
+    if (bytes <= 0) return '点击查看文档';
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
   }
 }
 

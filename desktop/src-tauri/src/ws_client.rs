@@ -75,6 +75,106 @@ impl EventSink for WsEventSink {
         };
         let _ = self.tx.send(frame);
     }
+
+    async fn on_artifact_file(&self, session_id: &str, task_id: &str, path: &Path) {
+        let cfg = self.state.config();
+        let Some(token) = cfg.machine_token.as_deref() else {
+            return;
+        };
+        let Some(parent) = path.parent() else {
+            return;
+        };
+        // 安全校验：产物文件必须在工作区白名单目录树内
+        if WorkspaceGuard::resolve_allowed(
+            &parent.display().to_string(),
+            &cfg.workspaces,
+            &cfg.default_cwd,
+        )
+        .is_err()
+        {
+            return;
+        }
+        let Ok(bytes) = tokio::fs::read(path).await else {
+            return;
+        };
+        if bytes.is_empty() || bytes.len() > 20 * 1024 * 1024 {
+            return;
+        }
+        let filename = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("artifact.bin")
+            .to_string();
+        let mime = guess_mime_type(path);
+        let url = format!("{}/v1/xi/desktop/files", cfg.normalized_server_url());
+        let Ok(part) = reqwest::multipart::Part::bytes(bytes)
+            .file_name(filename.clone())
+            .mime_str(mime)
+        else {
+            return;
+        };
+        let form = reqwest::multipart::Form::new()
+            .text("session_id", session_id.to_string())
+            .part("file", part);
+
+        let Ok(resp) = self
+            .state
+            .http
+            .post(&url)
+            .bearer_auth(token)
+            .multipart(form)
+            .send()
+            .await
+        else {
+            return;
+        };
+        if !resp.status().is_success() {
+            return;
+        }
+        let Ok(body) = resp.json::<Value>().await else {
+            return;
+        };
+        let file = body.get("file").unwrap_or(&body);
+        let file_id = file
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        if file_id.is_empty() {
+            return;
+        }
+        let size_bytes = file.get("size_bytes").and_then(Value::as_i64).unwrap_or(0);
+        let final_name = file
+            .get("filename")
+            .and_then(Value::as_str)
+            .unwrap_or(&filename)
+            .to_string();
+        let final_mime = file
+            .get("mime_type")
+            .and_then(Value::as_str)
+            .unwrap_or(mime)
+            .to_string();
+
+        self.state.push_activity(
+            "task",
+            format!("已推送文档到手机: {final_name}"),
+            path.display().to_string(),
+            Some(task_id.to_string()),
+        );
+        self.emit(
+            session_id,
+            task_id,
+            EventKind::Artifact,
+            json!({
+                "file_id": file_id,
+                "filename": final_name,
+                "mime_type": final_mime,
+                "size_bytes": size_bytes,
+                "local_path": path.display().to_string(),
+            }),
+        )
+        .await;
+    }
 }
 
 /// 后台常驻循环：未配对时挂起等待通知；已配对则持续维持 WSS 长连接。
@@ -234,7 +334,7 @@ fn handle_incoming_frame(
                 .payload
                 .and_then(|v| serde_json::from_value::<CancelTaskPayload>(v).ok())
             {
-                state.cancel_task(&p.task_id);
+                state.cancel_task_or_session(&p.task_id, &p.session_id);
             }
         }
         FrameType::RpcCall => {
@@ -445,4 +545,31 @@ async fn download_one(
     let target = inbox.join(&att.filename);
     std::fs::write(&target, &bytes).ok()?;
     Some(target)
+}
+
+fn guess_mime_type(path: &Path) -> &'static str {
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "doc" => "application/msword",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "xls" => "application/vnd.ms-excel",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "ppt" => "application/vnd.ms-powerpoint",
+        "pdf" => "application/pdf",
+        "md" | "markdown" => "text/markdown; charset=utf-8",
+        "txt" | "log" => "text/plain; charset=utf-8",
+        "csv" => "text/csv; charset=utf-8",
+        "json" => "application/json; charset=utf-8",
+        "html" | "htm" => "text/html; charset=utf-8",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "zip" => "application/zip",
+        _ => "application/octet-stream",
+    }
 }

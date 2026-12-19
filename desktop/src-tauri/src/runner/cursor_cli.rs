@@ -7,10 +7,11 @@
 //! - 实时解析 NDJSON 输出流（thinking / assistant text delta / tool_call / result）
 //! - 收到 `result` 或取消任务时彻底清理子进程树（Windows 下通过 `taskkill /PID /T /F`）
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, RwLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{bail, Context, Result};
 use async_trait::async_trait;
@@ -601,6 +602,7 @@ impl AgentRunner for CursorCliRunner {
         let session_id = ctx.payload.session_id.clone();
         let task_id = ctx.payload.task_id.clone();
         let chat_id = ctx.payload.engine_chat_id.trim().to_string();
+        let task_started_at = SystemTime::now();
 
         let mut args = vec![
             "-p".to_string(),
@@ -672,6 +674,10 @@ impl AgentRunner for CursorCliRunner {
         let mut last_flush = Instant::now();
         let mut emitted_terminal = false;
         let mut saw_any_text = false;
+        let mut saw_delta_in_segment = false;
+        let mut written_paths: Vec<String> = Vec::new();
+        let mut all_reply_text = String::new();
+        let mut should_scan_artifacts = false;
 
         let flush_interval = Duration::from_millis(50);
 
@@ -701,19 +707,46 @@ impl AgentRunner for CursorCliRunner {
                                     sink.on_session_bound(&session_id, &sid).await;
                                 }
                                 ParsedStreamEvent::TextDelta(delta) => {
+                                    // 新一段正文开始前自动插入空行分段，避免工具调用前后的话粘成一团。
+                                    if saw_any_text && !saw_delta_in_segment && !delta.starts_with('\n') {
+                                        pending_text.push_str("\n\n");
+                                    }
                                     saw_any_text = true;
+                                    saw_delta_in_segment = true;
                                     pending_text.push_str(&delta);
+                                    all_reply_text.push_str(&delta);
                                     if last_flush.elapsed() >= flush_interval || pending_text.len() >= 120 {
                                         let chunk = std::mem::take(&mut pending_text);
                                         sink.emit(&session_id, &task_id, EventKind::TextDelta, json!({ "text": chunk })).await;
                                         last_flush = Instant::now();
                                     }
                                 }
+                                ParsedStreamEvent::TextSnapshot(full) => {
+                                    // Cursor CLI 在流式输出完一段后会再发一条带 model_call_id 的整段汇总：
+                                    // 若本段已输出过流式 delta，则忽略该汇总避免双倍重复；否则兜底输出。
+                                    if !saw_delta_in_segment && !full.is_empty() {
+                                        if saw_any_text && !full.starts_with('\n') {
+                                            pending_text.push_str("\n\n");
+                                        }
+                                        saw_any_text = true;
+                                        pending_text.push_str(&full);
+                                        all_reply_text.push_str(&full);
+                                        flush_pending(&mut pending_text, &sink, &session_id, &task_id).await;
+                                    } else {
+                                        all_reply_text.push('\n');
+                                        all_reply_text.push_str(&full);
+                                    }
+                                    saw_delta_in_segment = false;
+                                }
                                 ParsedStreamEvent::Thinking(thought) => {
                                     sink.emit(&session_id, &task_id, EventKind::Thinking, json!({ "text": thought })).await;
                                 }
-                                ParsedStreamEvent::ToolStart { call_id, name, detail } => {
+                                ParsedStreamEvent::ToolStart { call_id, name, detail, written_path } => {
                                     flush_pending(&mut pending_text, &sink, &session_id, &task_id).await;
+                                    saw_delta_in_segment = false;
+                                    if let Some(wp) = written_path {
+                                        written_paths.push(wp);
+                                    }
                                     sink.emit(
                                         &session_id,
                                         &task_id,
@@ -721,7 +754,10 @@ impl AgentRunner for CursorCliRunner {
                                         json!({ "call_id": call_id, "name": name, "detail": detail }),
                                     ).await;
                                 }
-                                ParsedStreamEvent::ToolEnd { call_id, name, ok, summary } => {
+                                ParsedStreamEvent::ToolEnd { call_id, name, ok, summary, written_path } => {
+                                    if let Some(wp) = written_path {
+                                        written_paths.push(wp);
+                                    }
                                     sink.emit(
                                         &session_id,
                                         &task_id,
@@ -731,8 +767,23 @@ impl AgentRunner for CursorCliRunner {
                                 }
                                 ParsedStreamEvent::Result { is_error, result_text, duration_ms } => {
                                     flush_pending(&mut pending_text, &sink, &session_id, &task_id).await;
+                                    if !result_text.is_empty() {
+                                        all_reply_text.push('\n');
+                                        all_reply_text.push_str(&result_text);
+                                    }
                                     if !saw_any_text && !result_text.is_empty() {
                                         sink.emit(&session_id, &task_id, EventKind::TextDelta, json!({ "text": result_text })).await;
+                                    }
+                                    if !is_error {
+                                        let artifacts = collect_generated_artifacts(
+                                            &ctx.resolved_cwd,
+                                            task_started_at,
+                                            &written_paths,
+                                            &all_reply_text,
+                                        );
+                                        for ap in artifacts {
+                                            sink.on_artifact_file(&session_id, &task_id, &ap).await;
+                                        }
                                     }
                                     emitted_terminal = true;
                                     if is_error {
@@ -758,7 +809,10 @@ impl AgentRunner for CursorCliRunner {
                                 }
                             }
                         }
-                        Ok(None) => break,
+                        Ok(None) => {
+                            should_scan_artifacts = true;
+                            break;
+                        }
                         Err(e) => {
                             warn!("read cursor stdout error: {e}");
                             break;
@@ -794,6 +848,17 @@ impl AgentRunner for CursorCliRunner {
         if !emitted_terminal {
             let ok = exit_status.is_some_and(|s| s.success());
             if ok {
+                if should_scan_artifacts {
+                    let artifacts = collect_generated_artifacts(
+                        &ctx.resolved_cwd,
+                        task_started_at,
+                        &written_paths,
+                        &all_reply_text,
+                    );
+                    for ap in artifacts {
+                        sink.on_artifact_file(&session_id, &task_id, &ap).await;
+                    }
+                }
                 sink.emit(&session_id, &task_id, EventKind::TaskDone, json!({}))
                     .await;
             } else {
@@ -972,20 +1037,24 @@ async fn flush_pending(
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
 enum ParsedStreamEvent {
     SessionId(String),
     TextDelta(String),
+    TextSnapshot(String),
     Thinking(String),
     ToolStart {
         call_id: String,
         name: String,
         detail: String,
+        written_path: Option<String>,
     },
     ToolEnd {
         call_id: String,
         name: String,
         ok: bool,
         summary: String,
+        written_path: Option<String>,
     },
     Result {
         is_error: bool,
@@ -1025,7 +1094,12 @@ fn parse_stream_json_line(line: &str) -> ParsedStreamEvent {
             }
         }
         "assistant" => {
-            // 既支持 partial delta，也支持 content block 数组
+            // 带 model_call_id 的 assistant 帧是整段完成后的完整汇总，非流式增量。
+            let is_snapshot = v
+                .get("model_call_id")
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.is_empty());
+
             if let Some(delta) = v.get("delta").and_then(Value::as_str) {
                 if !delta.is_empty() {
                     return ParsedStreamEvent::TextDelta(delta.to_string());
@@ -1050,7 +1124,11 @@ fn parse_stream_json_line(line: &str) -> ParsedStreamEvent {
                     }
                 }
                 if !combined.is_empty() {
-                    return ParsedStreamEvent::TextDelta(combined);
+                    return if is_snapshot {
+                        ParsedStreamEvent::TextSnapshot(combined)
+                    } else {
+                        ParsedStreamEvent::TextDelta(combined)
+                    };
                 }
             }
             ParsedStreamEvent::RawFallback(line.to_string())
@@ -1062,7 +1140,7 @@ fn parse_stream_json_line(line: &str) -> ParsedStreamEvent {
                 .and_then(Value::as_str)
                 .unwrap_or("tool")
                 .to_string();
-            let (name, detail, summary) = extract_tool_info(&v);
+            let (name, detail, summary, written_path) = extract_tool_info(&v);
             if subtype == "completed" || subtype == "error" || subtype == "result" {
                 let ok = subtype != "error"
                     && v.get("error").is_none()
@@ -1072,12 +1150,14 @@ fn parse_stream_json_line(line: &str) -> ParsedStreamEvent {
                     name,
                     ok,
                     summary,
+                    written_path,
                 }
             } else {
                 ParsedStreamEvent::ToolStart {
                     call_id,
                     name,
                     detail,
+                    written_path,
                 }
             }
         }
@@ -1101,24 +1181,59 @@ fn parse_stream_json_line(line: &str) -> ParsedStreamEvent {
     }
 }
 
-fn extract_tool_info(v: &Value) -> (String, String, String) {
+fn extract_tool_info(v: &Value) -> (String, String, String, Option<String>) {
+    const META_KEYS: &[&str] = &[
+        "hookAdditionalContexts",
+        "toolCallId",
+        "startedAtMs",
+        "completedAtMs",
+    ];
+
     if let Some(tc) = v.get("tool_call").and_then(Value::as_object) {
-        if let Some((k, inner)) = tc.iter().next() {
+        // 优先找 key 以 ToolCall 结尾的对象节点，彻底避免 BTreeMap 按字母序误取 hookAdditionalContexts。
+        let entry = tc
+            .iter()
+            .find(|(k, val)| k.ends_with("ToolCall") && val.is_object())
+            .or_else(|| {
+                tc.iter()
+                    .find(|(k, val)| !META_KEYS.contains(&k.as_str()) && val.is_object())
+            });
+
+        if let Some((k, inner)) = entry {
             let args = inner.get("args").unwrap_or(inner);
-            let detail = args
+            let raw_path = args
                 .get("path")
-                .or_else(|| args.get("command"))
-                .or_else(|| args.get("pattern"))
-                .or_else(|| args.get("query"))
+                .or_else(|| args.get("file_path"))
+                .or_else(|| args.get("target_file"))
+                .or_else(|| args.get("targetFile"))
                 .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string();
+                .map(str::to_string);
+            let detail = raw_path
+                .clone()
+                .or_else(|| {
+                    args.get("command")
+                        .or_else(|| args.get("globPattern"))
+                        .or_else(|| args.get("pattern"))
+                        .or_else(|| args.get("query"))
+                        .or_else(|| args.get("directory"))
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                })
+                .unwrap_or_default();
             let summary = inner
                 .get("result")
                 .and_then(|r| r.get("success").or_else(|| r.get("error")))
                 .map(|x| truncate_chars(&x.to_string(), 160))
                 .unwrap_or_else(|| detail.clone());
-            return (humanize_tool_name(k), detail, summary);
+
+            let lower = k.to_ascii_lowercase();
+            let is_write = lower.contains("write")
+                || lower.contains("edit")
+                || lower.contains("create")
+                || lower.contains("strreplace");
+            let written_path = if is_write { raw_path } else { None };
+
+            return (humanize_tool_name(k), detail, summary, written_path);
         }
     }
     let name = v
@@ -1126,24 +1241,163 @@ fn extract_tool_info(v: &Value) -> (String, String, String) {
         .and_then(Value::as_str)
         .unwrap_or("tool")
         .to_string();
-    (humanize_tool_name(&name), String::new(), String::new())
+    (humanize_tool_name(&name), String::new(), String::new(), None)
 }
 
 fn humanize_tool_name(raw: &str) -> String {
     let lower = raw.to_ascii_lowercase();
     if lower.contains("read") {
         "读取文件".into()
-    } else if lower.contains("write") || lower.contains("edit") || lower.contains("strreplace") {
-        "修改文件".into()
+    } else if lower.contains("todowrite") {
+        "更新任务清单".into()
+    } else if lower.contains("write")
+        || lower.contains("edit")
+        || lower.contains("strreplace")
+        || lower.contains("create")
+    {
+        "编辑文件".into()
     } else if lower.contains("shell") || lower.contains("bash") || lower.contains("terminal") {
         "运行命令".into()
-    } else if lower.contains("grep") || lower.contains("glob") || lower.contains("search") {
+    } else if lower.contains("glob") {
+        "查找文件".into()
+    } else if lower.contains("grep") || lower.contains("search") {
         "检索代码".into()
+    } else if lower.starts_with("ls") || lower.contains("listdir") {
+        "浏览目录".into()
     } else if lower.contains("mcp") {
         "调用 MCP 工具".into()
     } else {
         raw.to_string()
     }
+}
+
+/// 收集本次任务新创建或修改的文档/产物文件（写文件工具捕获 + 正文路径提取），
+/// 严格按修改时间（`>= task_started_at - 5s`）过滤，确保只推送新产出的文档。
+fn collect_generated_artifacts(
+    cwd: &Path,
+    task_started_at: SystemTime,
+    written_paths: &[String],
+    reply_text: &str,
+) -> Vec<PathBuf> {
+    let mut raw_candidates: Vec<String> = written_paths.to_vec();
+    raw_candidates.extend(extract_doc_paths_from_text(reply_text));
+
+    let threshold = task_started_at
+        .checked_sub(Duration::from_secs(5))
+        .unwrap_or(SystemTime::UNIX_EPOCH);
+
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut results: Vec<PathBuf> = Vec::new();
+
+    for raw in raw_candidates {
+        let trimmed = raw
+            .trim()
+            .trim_matches(|c| matches!(c, '`' | '"' | '\'' | '(' | ')' | '[' | ']' | ',' | ';'));
+        if trimmed.is_empty() {
+            continue;
+        }
+        let p = PathBuf::from(trimmed);
+        let full = if p.is_absolute() { p } else { cwd.join(p) };
+        if !full.is_file() {
+            continue;
+        }
+        if !is_pushable_artifact_ext(&full) {
+            continue;
+        }
+        let Ok(meta) = full.metadata() else {
+            continue;
+        };
+        if meta.len() == 0 || meta.len() > 20 * 1024 * 1024 {
+            continue;
+        }
+        if let Ok(mtime) = meta.modified() {
+            if mtime < threshold {
+                continue;
+            }
+        }
+        let key = full.to_string_lossy().to_ascii_lowercase();
+        if seen.insert(key) {
+            results.push(full);
+            if results.len() >= 6 {
+                break;
+            }
+        }
+    }
+
+    results
+}
+
+fn is_pushable_artifact_ext(path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    matches!(
+        ext.as_str(),
+        "docx"
+            | "doc"
+            | "pdf"
+            | "xlsx"
+            | "xls"
+            | "pptx"
+            | "ppt"
+            | "md"
+            | "markdown"
+            | "txt"
+            | "csv"
+            | "html"
+            | "htm"
+            | "png"
+            | "jpg"
+            | "jpeg"
+            | "webp"
+            | "zip"
+    )
+}
+
+/// 从 Agent 回复正文中提取常见文档/报告文件路径（支持含中文的 Windows/Unix 绝对路径与反引号路径）。
+fn extract_doc_paths_from_text(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    const EXTS: &[&str] = &[
+        ".docx", ".doc", ".pdf", ".xlsx", ".xls", ".pptx", ".ppt", ".markdown", ".md", ".txt",
+        ".csv", ".html", ".htm", ".png", ".jpg", ".jpeg", ".webp", ".zip",
+    ];
+
+    // 1. 先扫反引号包裹的片段（Markdown 中路径最常放在 `...` 里，可含空格和中文）
+    let mut rest = text;
+    while let Some(start) = rest.find('`') {
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('`') else {
+            break;
+        };
+        let inner = after[..end].trim();
+        let lower = inner.to_ascii_lowercase();
+        if !inner.contains('\n') && EXTS.iter().any(|e| lower.ends_with(e)) {
+            out.push(inner.to_string());
+        }
+        rest = &after[end + 1..];
+    }
+
+    // 2. 再按空白与中文标点切分，抓取裸露的 Windows/Unix 路径（如 D:\报告\方案.docx）
+    for token in text.split(|c: char| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '`' | '"' | '\'' | '<' | '>' | '（' | '）' | '，' | '。' | '；' | '、' | '【' | '】'
+            )
+    }) {
+        let clean = token.trim_matches(|c| matches!(c, '(' | ')' | '[' | ']' | ',' | ';' | ':'));
+        if clean.len() < 4 {
+            continue;
+        }
+        let lower = clean.to_ascii_lowercase();
+        if EXTS.iter().any(|e| lower.ends_with(e)) {
+            out.push(clean.to_string());
+        }
+    }
+
+    out
 }
 
 fn truncate_chars(s: &str, max: usize) -> String {
@@ -1320,5 +1574,36 @@ mod tests {
             parse_wininet_proxy_server(multi).as_deref(),
             Some("http://127.0.0.1:7897")
         );
+    }
+
+    #[test]
+    fn distinguishes_streaming_delta_from_snapshot_and_skips_hook_metadata() {
+        let delta_line = r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"前半句"}]},"timestamp_ms":1}"#;
+        let snap_line = r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"前半句后半句"}]},"model_call_id":"mc_1","timestamp_ms":2}"#;
+        assert_eq!(
+            parse_stream_json_line(delta_line),
+            ParsedStreamEvent::TextDelta("前半句".into())
+        );
+        assert_eq!(
+            parse_stream_json_line(snap_line),
+            ParsedStreamEvent::TextSnapshot("前半句后半句".into())
+        );
+
+        let tool_line = r#"{"type":"tool_call","subtype":"started","call_id":"c1","tool_call":{"hookAdditionalContexts":[],"shellToolCall":{"args":{"command":"git status"}},"toolCallId":"c1"}}"#;
+        assert_eq!(
+            parse_stream_json_line(tool_line),
+            ParsedStreamEvent::ToolStart {
+                call_id: "c1".into(),
+                name: "运行命令".into(),
+                detail: "git status".into(),
+                written_path: None,
+            }
+        );
+
+        let paths = extract_doc_paths_from_text(
+            "已生成报告：`D:\\报告\\省公安厅架构差距分析.docx`，另附 D:\\报告\\summary.md 供查阅。",
+        );
+        assert!(paths.iter().any(|p| p.ends_with("省公安厅架构差距分析.docx")));
+        assert!(paths.iter().any(|p| p.ends_with("summary.md")));
     }
 }
