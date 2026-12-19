@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -165,7 +166,7 @@ func (s *Service) CallMachineRPC(ctx context.Context, userID int64, machineID, m
 	if !s.hub.IsOnline(machineID) {
 		return nil, ErrMachineOffline
 	}
-	allowed := method == "list_dir" || method == "screenshot" || method == "list_models" || method == "system_info"
+	allowed := method == "list_dir" || method == "screenshot" || method == "list_models" || method == "system_info" || method == "retry_artifact"
 	if !allowed {
 		return nil, ErrInvalidInput
 	}
@@ -174,7 +175,39 @@ func (s *Service) CallMachineRPC(ctx context.Context, userID int64, machineID, m
 		Method: method,
 		Params: params,
 	}
-	return s.hub.CallRPC(ctx, machineID, call, 20*time.Second)
+	if method != "retry_artifact" {
+		return s.hub.CallRPC(ctx, machineID, call, 20*time.Second)
+	}
+	var retry struct {
+		SessionID string `json:"session_id"`
+		TaskID    string `json:"task_id"`
+		RetryID   string `json:"retry_id"`
+	}
+	if json.Unmarshal(params, &retry) != nil || retry.SessionID == "" || retry.TaskID == "" || retry.RetryID == "" {
+		return nil, ErrInvalidInput
+	}
+	res, err := s.hub.CallRPC(ctx, machineID, call, 35*time.Second)
+	if err != nil || !res.OK {
+		return res, err
+	}
+	var result struct {
+		File FileRecord `json:"file"`
+	}
+	if json.Unmarshal(res.Result, &result) != nil || result.File.ID == "" {
+		return nil, ErrInvalidInput
+	}
+	file, err := s.GetFileForUser(ctx, userID, result.File.ID)
+	if err != nil {
+		return nil, err
+	}
+	if file.SessionID != retry.SessionID {
+		return nil, ErrForbidden
+	}
+	if err := s.repo.CompleteArtifactRetry(ctx, machineID, retry.TaskID, retry.RetryID, file); err != nil {
+		return nil, err
+	}
+	res.Result, err = json.Marshal(map[string]any{"file": file})
+	return res, err
 }
 
 // ── 会话管理 ──────────────────────────────────────────────────────────
@@ -344,7 +377,7 @@ func (s *Service) DispatchTask(ctx context.Context, userID int64, sessionID stri
 	if err != nil {
 		return nil, err
 	}
-	if sess.Status == SessionRunning && sess.ActiveTaskID != "" {
+	if sess.Status == SessionRunning || sess.ActiveTaskID != "" {
 		return nil, ErrSessionBusy
 	}
 
@@ -374,8 +407,11 @@ func (s *Service) DispatchTask(ctx context.Context, userID int64, sessionID stri
 	attachments := make([]AttachmentMeta, 0, len(in.FileIDs))
 	for _, fid := range in.FileIDs {
 		f, err := s.repo.GetFile(ctx, fid)
-		if err != nil {
+		if errors.Is(err, ErrNotFound) {
 			return nil, ErrInvalidInput
+		}
+		if err != nil {
+			return nil, err
 		}
 		if f.UserID != userID {
 			return nil, ErrForbidden
@@ -389,27 +425,25 @@ func (s *Service) DispatchTask(ctx context.Context, userID int64, sessionID stri
 	}
 
 	taskID := "xt_" + uuid.NewString()
-	now := nowMillis()
-
 	// 如果是默认标题「新任务」，自动用首条消息的前 24 字命名会话。
 	if sess.Title == "新任务" && prompt != "" {
-		newTitle := truncateRunes(prompt, 24)
-		_ = s.repo.UpdateSessionConfig(ctx, sess.ID, newTitle, sess.WorkspacePath, model, mode, now)
-	} else if mode != sess.Mode || model != sess.Model {
-		_ = s.repo.UpdateSessionConfig(ctx, sess.ID, sess.Title, sess.WorkspacePath, model, mode, now)
+		sess.Title = truncateRunes(prompt, 24)
 	}
-
-	userPayload, _ := json.Marshal(map[string]any{
+	sess.Model, sess.Mode = model, mode
+	userPayload, err := json.Marshal(map[string]any{
 		"text":        prompt,
 		"mode":        mode,
 		"model":       model,
 		"attachments": attachments,
 	})
-	ev, err := s.repo.AppendEvent(ctx, sess.ID, taskID, EventUserMsg, userPayload, now)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.repo.SetSessionStatus(ctx, sess.ID, SessionRunning, taskID, now); err != nil {
+	// 不让新连接在提交与 run_task 之间拍快照，也不能让 cancel_task 抢先送达。
+	unlock := s.hub.lockTasks(m.ID)
+	defer unlock()
+	ev, err := s.repo.StartTask(ctx, sess, taskID, userPayload, nowMillis())
+	if err != nil {
 		return nil, err
 	}
 	s.hub.PublishEvent(*ev)
@@ -426,12 +460,15 @@ func (s *Service) DispatchTask(ctx context.Context, userID int64, sessionID stri
 		Attachments:   attachments,
 	}
 	if err := s.hub.SendToDesktop(ctx, m.ID, FrameRunTask, taskID, runPayload); err != nil {
-		// 下发失败立即回滚会话状态并写一条 task_error 事件，防止前端永远卡在 running。
+		// 请求已断开时也要补偿，且只允许结算本次任务。
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
 		errData, _ := json.Marshal(map[string]any{"message": "无法送达电脑：" + err.Error()})
-		errEv, _ := s.repo.AppendEvent(ctx, sess.ID, taskID, EventTaskError, errData, nowMillis())
-		_ = s.repo.SetSessionStatus(ctx, sess.ID, SessionError, "", nowMillis())
-		if errEv != nil {
-			s.hub.PublishEvent(*errEv)
+		_, finishErr := s.applyTaskEvent(cleanup, m.ID, TaskEventPayload{
+			SessionID: sess.ID, TaskID: taskID, Kind: EventTaskError, Data: errData,
+		})
+		if finishErr != nil {
+			return nil, errors.Join(err, fmt.Errorf("xi: record dispatch failure: %w", finishErr))
 		}
 		return nil, err
 	}
@@ -442,43 +479,43 @@ func (s *Service) DispatchTask(ctx context.Context, userID int64, sessionID stri
 	}, nil
 }
 
-// CancelTask 手机端主动终止当前会话正在执行的任务。
-// 无论桌面端是否在线或是否刚好重启丢失内存态，云端都会立即写入 task_cancelled 并释放会话锁，
-// 同时若桌面端在线则下发 cancel_task 通知电脑立即终止子进程树，彻底杜绝“无法停止/永久转圈”。
-func (s *Service) CancelTask(ctx context.Context, userID int64, sessionID, taskID string) error {
+type CancelTaskResult struct {
+	OK         bool   `json:"ok"`
+	Event      *Event `json:"event,omitempty"`
+	CancelSent bool   `json:"cancel_sent"`
+}
+
+// CancelTask 先提交云端终态，仅获胜者向电脑发送取消指令。送达不等于进程已退出。
+func (s *Service) CancelTask(ctx context.Context, userID int64, sessionID, taskID string) (*CancelTaskResult, error) {
 	sess, err := s.GetOwnedSession(ctx, userID, sessionID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if taskID == "" {
 		taskID = sess.ActiveTaskID
 	}
-	if taskID == "" {
-		// 兜底：若会话仍停在 running 状态但 active_task_id 为空，直接复位为空闲。
-		if sess.Status == SessionRunning {
-			_ = s.repo.SetSessionStatus(ctx, sess.ID, SessionIdle, "", nowMillis())
-		}
-		return nil
+	unlock := s.hub.lockTasks(sess.MachineID)
+	defer unlock()
+	ev, err := s.applyTaskEvent(ctx, sess.MachineID, TaskEventPayload{
+		SessionID: sess.ID, TaskID: taskID, Kind: EventTaskCancelled,
+		Data: json.RawMessage(`{"reason":"云端已取消任务，电脑端进程状态尚未确认"}`),
+	})
+	if err != nil {
+		return nil, err
 	}
-	if s.hub.IsOnline(sess.MachineID) {
-		_ = s.hub.SendToDesktop(ctx, sess.MachineID, FrameCancelTask, taskID, CancelTaskPayload{
-			SessionID: sess.ID,
-			TaskID:    taskID,
-		})
-	}
-	if sess.Status == SessionRunning && (sess.ActiveTaskID == "" || sess.ActiveTaskID == taskID) {
-		reason := "已由用户手动停止"
-		if !s.hub.IsOnline(sess.MachineID) {
-			reason = "电脑已离线，已强制停止任务"
+	if ev == nil {
+		ev, err = s.repo.TerminalEvent(ctx, sess.ID, taskID)
+		if err != nil {
+			return nil, err
 		}
-		cancelData, _ := json.Marshal(map[string]any{"reason": reason})
-		now := nowMillis()
-		if ev, err := s.repo.AppendEvent(ctx, sess.ID, taskID, EventTaskCancelled, cancelData, now); err == nil {
-			s.hub.PublishEvent(*ev)
-		}
-		_ = s.repo.SetSessionStatus(ctx, sess.ID, SessionIdle, "", now)
+		return &CancelTaskResult{OK: true, Event: ev}, nil
 	}
-	return nil
+	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	err = s.hub.SendToDesktop(sendCtx, sess.MachineID, FrameCancelTask, taskID, CancelTaskPayload{
+		SessionID: sess.ID, TaskID: taskID,
+	})
+	return &CancelTaskResult{OK: true, Event: ev, CancelSent: err == nil}, nil
 }
 
 // HandleSessionBound 记录桌面端创建的 Cursor chat_id。
@@ -490,38 +527,40 @@ func (s *Service) HandleSessionBound(ctx context.Context, machineID string, p Se
 	if sess.MachineID != machineID {
 		return ErrForbidden
 	}
-	return s.repo.UpdateSessionEngineChat(ctx, p.SessionID, strings.TrimSpace(p.EngineChatID), nowMillis())
+	p.EngineChatID = strings.TrimSpace(p.EngineChatID)
+	return s.repo.UpdateSessionEngineChat(ctx, machineID, p, nowMillis())
 }
 
 // HandleDesktopEvent 接收桌面端上报的事件：先持久化落库，再实时广播给手机订阅者。
 func (s *Service) HandleDesktopEvent(ctx context.Context, machineID string, p TaskEventPayload) error {
 	sess, err := s.repo.GetSession(ctx, p.SessionID)
+	if errors.Is(err, ErrNotFound) {
+		return nil // 会话已被删除，确认旧事件以免阻塞后续重放。
+	}
 	if err != nil {
 		return err
 	}
 	if sess.MachineID != machineID {
 		return ErrForbidden
 	}
-	// 若该任务已被云端提前取消/结单，忽略桌面端迟到的终态回执或残余输出，避免重复写入。
-	if sess.Status != SessionRunning || (sess.ActiveTaskID != "" && p.TaskID != "" && sess.ActiveTaskID != p.TaskID) {
-		if p.Kind == EventTaskCancelled || p.Kind == EventTextDelta || p.Kind == EventThinking {
-			return nil
-		}
+	if sess.Status != SessionRunning || p.TaskID == "" || sess.ActiveTaskID != p.TaskID {
+		return nil
 	}
-	now := nowMillis()
-	ev, err := s.repo.AppendEvent(ctx, p.SessionID, p.TaskID, p.Kind, p.Data, now)
-	if err != nil {
-		return err
+	switch p.Kind {
+	case EventThinking, EventTextDelta, EventToolStart, EventToolEnd, EventArtifact, EventTaskDone, EventTaskError, EventTaskCancelled:
+	default:
+		return ErrInvalidInput
 	}
-	if p.Kind.IsTerminal() {
-		nextStatus := SessionIdle
-		if p.Kind == EventTaskError {
-			nextStatus = SessionError
-		}
-		_ = s.repo.SetSessionStatus(ctx, p.SessionID, nextStatus, "", now)
+	_, err = s.applyTaskEvent(ctx, machineID, p)
+	return err
+}
+
+func (s *Service) applyTaskEvent(ctx context.Context, machineID string, p TaskEventPayload) (*Event, error) {
+	ev, err := s.repo.ApplyTaskEvent(ctx, machineID, p, nowMillis())
+	if err == nil && ev != nil {
+		s.hub.PublishEvent(*ev)
 	}
-	s.hub.PublishEvent(*ev)
-	return nil
+	return ev, err
 }
 
 // ListEventsAfter 查询增量历史事件（支持断线续传）。
@@ -541,9 +580,9 @@ func (s *Service) SaveFile(ctx context.Context, userID int64, sessionID, filenam
 	}
 	cleanName := sanitizeFilename(filename)
 	id := "xf_" + uuid.NewString()
-	diskPath := filepath.Join(s.fileDir, id+"_"+cleanName)
+	diskPath := filepath.Join(s.fileDir, id)
 
-	dst, err := os.OpenFile(diskPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o640)
+	dst, err := os.OpenFile(diskPath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o640)
 	if err != nil {
 		return nil, err
 	}
@@ -624,8 +663,8 @@ func normalizePairCode(raw string) string {
 }
 
 func sanitizeFilename(name string) string {
-	base := filepath.Base(strings.TrimSpace(name))
-	if base == "" || base == "." || base == ".." || base == string(filepath.Separator) {
+	base := strings.TrimSpace(name[strings.LastIndexAny(name, `/\`)+1:])
+	if base == "" || base == "." || base == ".." {
 		return "file.bin"
 	}
 	var b strings.Builder

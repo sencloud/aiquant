@@ -3,6 +3,7 @@ package xi
 import (
 	"context"
 	"encoding/json"
+	"hash/fnv"
 	"sync"
 	"time"
 )
@@ -25,6 +26,9 @@ type Hub struct {
 	subs     map[string]map[uint64]chan Event
 	nextSub  uint64
 	pending  map[string]chan RPCResultPayload
+
+	// 分片锁隔离同一台电脑的连接切换、派发与取消，不持有全局锁等待网络。
+	taskLocks [128]sync.Mutex
 }
 
 type desktopEntry struct {
@@ -39,6 +43,21 @@ func NewHub() *Hub {
 		subs:     make(map[string]map[uint64]chan Event),
 		pending:  make(map[string]chan RPCResultPayload),
 	}
+}
+
+func (h *Hub) lockTasks(machineID string) func() {
+	hash := fnv.New32a()
+	_, _ = hash.Write([]byte(machineID))
+	mu := &h.taskLocks[hash.Sum32()%uint32(len(h.taskLocks))]
+	mu.Lock()
+	return mu.Unlock
+}
+
+func (h *Hub) isCurrent(machineID string, connID uint64) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	entry := h.machines[machineID]
+	return entry != nil && entry.connID == connID
 }
 
 // RegisterDesktop 注册桌面连接，返回唯一 connID 供断连时精确反注册（避免误删新连接）。
@@ -152,9 +171,9 @@ func (h *Hub) ResolveRPC(res RPCResultPayload) {
 	}
 }
 
-// Subscribe 注册一个会话事件观察者（用于 SSE 推送），返回事件通道与取消订阅函数。
+// Subscribe 合并唤醒信号。通道中的事件并不代表最新 seq，SSE 必须按数据库顺序补拉。
 func (h *Hub) Subscribe(sessionID string) (<-chan Event, func()) {
-	ch := make(chan Event, 64)
+	ch := make(chan Event, 1)
 	h.mu.Lock()
 	h.nextSub++
 	subID := h.nextSub

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/sencloud/finme-backend/internal/store"
@@ -33,17 +32,20 @@ type Repository interface {
 	GetSession(ctx context.Context, sessionID string) (*Session, error)
 	ListSessionsByUser(ctx context.Context, userID int64, limit int) ([]Session, error)
 	UpdateSessionConfig(ctx context.Context, sessionID string, title, workspacePath, model string, mode ExecMode, now int64) error
-	UpdateSessionEngineChat(ctx context.Context, sessionID, engineChatID string, now int64) error
-	SetSessionStatus(ctx context.Context, sessionID string, status SessionStatus, activeTaskID string, now int64) error
+	UpdateSessionEngineChat(ctx context.Context, machineID string, binding SessionBoundPayload, now int64) error
 	DeleteSession(ctx context.Context, userID int64, sessionID string) error
 
 	// Events
-	AppendEvent(ctx context.Context, sessionID, taskID string, kind EventKind, payload json.RawMessage, now int64) (*Event, error)
+	StartTask(ctx context.Context, sess *Session, taskID string, payload json.RawMessage, now int64) (*Event, error)
+	ApplyTaskEvent(ctx context.Context, machineID string, p TaskEventPayload, now int64) (*Event, error)
+	TerminalEvent(ctx context.Context, sessionID, taskID string) (*Event, error)
+	RunningTasks(ctx context.Context, machineID string) ([]TaskRef, error)
 	ListEventsAfter(ctx context.Context, sessionID string, afterSeq int64, limit int) ([]Event, error)
 
 	// Files
 	CreateFile(ctx context.Context, f *FileRecord) error
 	GetFile(ctx context.Context, fileID string) (*FileRecord, error)
+	CompleteArtifactRetry(ctx context.Context, machineID, taskID, retryID string, file *FileRecord) error
 }
 
 // SQLiteRepo 是 Repository 的 SQLite 实现。
@@ -312,17 +314,12 @@ func (r *SQLiteRepo) UpdateSessionConfig(ctx context.Context, sessionID string, 
 	return err
 }
 
-func (r *SQLiteRepo) UpdateSessionEngineChat(ctx context.Context, sessionID, engineChatID string, now int64) error {
+func (r *SQLiteRepo) UpdateSessionEngineChat(ctx context.Context, machineID string, binding SessionBoundPayload, now int64) error {
 	_, err := r.st.DB.ExecContext(ctx, `
-		UPDATE xi_sessions SET engine_chat_id = ?, updated_at = ? WHERE id = ?
-	`, engineChatID, now, sessionID)
-	return err
-}
-
-func (r *SQLiteRepo) SetSessionStatus(ctx context.Context, sessionID string, status SessionStatus, activeTaskID string, now int64) error {
-	_, err := r.st.DB.ExecContext(ctx, `
-		UPDATE xi_sessions SET status = ?, active_task_id = ?, updated_at = ? WHERE id = ?
-	`, string(status), activeTaskID, now, sessionID)
+		UPDATE xi_sessions SET engine_chat_id = ?, updated_at = ?
+		WHERE id = ? AND machine_id = ? AND status = 'running' AND active_task_id <> ''
+		  AND (? = '' OR active_task_id = ?)
+	`, binding.EngineChatID, now, binding.SessionID, machineID, binding.TaskID, binding.TaskID)
 	return err
 }
 
@@ -336,31 +333,6 @@ func (r *SQLiteRepo) DeleteSession(ctx context.Context, userID int64, sessionID 
 		return ErrNotFound
 	}
 	return nil
-}
-
-func (r *SQLiteRepo) AppendEvent(ctx context.Context, sessionID, taskID string, kind EventKind, payload json.RawMessage, now int64) (*Event, error) {
-	if len(payload) == 0 {
-		payload = json.RawMessage(`{}`)
-	}
-	res, err := r.st.DB.ExecContext(ctx, `
-		INSERT INTO xi_events (session_id, task_id, kind, payload_json, created_at)
-		VALUES (?, ?, ?, ?, ?)
-	`, sessionID, taskID, string(kind), string(payload), now)
-	if err != nil {
-		return nil, err
-	}
-	seq, err := res.LastInsertId()
-	if err != nil {
-		return nil, fmt.Errorf("append event last insert id: %w", err)
-	}
-	return &Event{
-		Seq:       seq,
-		SessionID: sessionID,
-		TaskID:    taskID,
-		Kind:      kind,
-		Data:      payload,
-		CreatedAt: now,
-	}, nil
 }
 
 func (r *SQLiteRepo) ListEventsAfter(ctx context.Context, sessionID string, afterSeq int64, limit int) ([]Event, error) {
@@ -381,17 +353,11 @@ func (r *SQLiteRepo) ListEventsAfter(ctx context.Context, sessionID string, afte
 
 	out := make([]Event, 0)
 	for rows.Next() {
-		var (
-			ev      Event
-			kindStr string
-			raw     string
-		)
-		if err := rows.Scan(&ev.Seq, &ev.SessionID, &ev.TaskID, &kindStr, &raw, &ev.CreatedAt); err != nil {
+		ev, err := scanEvent(rows)
+		if err != nil {
 			return nil, err
 		}
-		ev.Kind = EventKind(kindStr)
-		ev.Data = json.RawMessage(raw)
-		out = append(out, ev)
+		out = append(out, *ev)
 	}
 	return out, rows.Err()
 }

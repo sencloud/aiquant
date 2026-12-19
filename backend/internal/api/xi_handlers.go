@@ -112,17 +112,19 @@ func handleXiDesktopWS(d *Deps) http.HandlerFunc {
 			return
 		}
 		conn.SetReadLimit(4 << 20) // 单帧上限 4 MB
+		defer conn.CloseNow()
 
+		ctx := r.Context()
 		sender := &wsDesktopSender{conn: conn}
-		connID := d.Xi.Hub().RegisterDesktop(machine.ID, sender)
-		defer func() {
-			d.Xi.Hub().UnregisterDesktop(machine.ID, connID)
-			_ = conn.Close(websocket.StatusNormalClosure, "bye")
-		}()
+		desktop, err := d.Xi.RegisterDesktop(ctx, machine.ID, sender)
+		if err != nil {
+			d.Logger.Error().Str("machine_id", machine.ID).Err(err).Msg("xi desktop registration failed")
+			return
+		}
+		defer desktop.Unregister()
 
 		d.Logger.Info().Str("machine_id", machine.ID).Str("name", machine.Name).Msg("xi desktop connected")
 
-		ctx := r.Context()
 		for {
 			_, raw, err := conn.Read(ctx)
 			if err != nil {
@@ -131,32 +133,50 @@ func handleXiDesktopWS(d *Deps) http.HandlerFunc {
 			}
 			var frame xi.WSFrame
 			if err := json.Unmarshal(raw, &frame); err != nil {
-				continue
+				return
 			}
+			// 单读循环按线序提交，任何失败都断开，不能越过未确认帧继续结单或对账。
 			switch frame.Type {
 			case xi.FramePing:
-				_ = d.Xi.HandleDesktopPing(ctx, machine.ID)
-				_ = sender.SendFrame(ctx, xi.WSFrame{Type: xi.FramePong, ID: frame.ID})
+				if err = d.Xi.HandleDesktopPing(ctx, machine.ID); err == nil {
+					err = sender.SendFrame(ctx, xi.WSFrame{Type: xi.FramePong, ID: frame.ID})
+				}
 			case xi.FrameHello:
 				var p xi.HelloPayload
-				if json.Unmarshal(frame.Payload, &p) == nil {
-					_ = d.Xi.HandleDesktopHello(ctx, machine.ID, p)
+				if err = json.Unmarshal(frame.Payload, &p); err == nil {
+					err = d.Xi.HandleDesktopHello(ctx, machine.ID, p)
 				}
 			case xi.FrameSessionBound:
 				var p xi.SessionBoundPayload
-				if json.Unmarshal(frame.Payload, &p) == nil {
-					_ = d.Xi.HandleSessionBound(ctx, machine.ID, p)
+				if err = json.Unmarshal(frame.Payload, &p); err == nil {
+					err = d.Xi.HandleSessionBound(ctx, machine.ID, p)
+					if errors.Is(err, xi.ErrNotFound) {
+						err = nil // 已删除会话的迟到绑定。
+					}
 				}
 			case xi.FrameTaskEvent:
 				var p xi.TaskEventPayload
-				if json.Unmarshal(frame.Payload, &p) == nil {
-					_ = d.Xi.HandleDesktopEvent(ctx, machine.ID, p)
+				if err = json.Unmarshal(frame.Payload, &p); err == nil {
+					p.EventID = frame.ID
+					err = d.Xi.HandleDesktopEvent(ctx, machine.ID, p)
+					if err == nil && frame.ID != "" {
+						err = sender.SendFrame(ctx, xi.WSFrame{Type: xi.FrameTaskAck, ID: frame.ID})
+					}
+				}
+			case xi.FrameTaskSync:
+				var p xi.TaskSyncPayload
+				if err = json.Unmarshal(frame.Payload, &p); err == nil {
+					err = desktop.Sync(ctx, p)
 				}
 			case xi.FrameRPCResult:
 				var p xi.RPCResultPayload
 				if json.Unmarshal(frame.Payload, &p) == nil {
 					d.Xi.Hub().ResolveRPC(p)
 				}
+			}
+			if err != nil {
+				d.Logger.Warn().Str("machine_id", machine.ID).Str("frame", string(frame.Type)).Err(err).Msg("xi desktop frame failed")
+				return
 			}
 		}
 	}
@@ -165,6 +185,11 @@ func handleXiDesktopWS(d *Deps) http.HandlerFunc {
 // ── 手机端 SSE 实时事件流 ──────────────────────────────────────────────
 
 func handleXiSessionEventsSSE(d *Deps) http.HandlerFunc {
+	return xiSessionEventsSSE(d, sseHeartbeatInterval)
+}
+
+func xiSessionEventsSSE(d *Deps, heartbeat time.Duration) http.HandlerFunc {
+	const pageSize = 500
 	return func(w http.ResponseWriter, r *http.Request) {
 		if d.Xi == nil {
 			WriteError(w, r, platform.ErrUnavailable("XI.NOT_CONFIGURED", errors.New("xi service disabled")))
@@ -177,18 +202,30 @@ func handleXiSessionEventsSSE(d *Deps) http.HandlerFunc {
 			return
 		}
 
-		afterSeq, _ := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("after_seq")), 10, 64)
+		cursor := strings.TrimSpace(r.URL.Query().Get("after_seq"))
+		if cursor == "" {
+			cursor = strings.TrimSpace(r.Header.Get("Last-Event-ID"))
+		}
+		var lastSeq int64
+		if cursor != "" {
+			var err error
+			lastSeq, err = strconv.ParseInt(cursor, 10, 64)
+			if err != nil || lastSeq < 0 {
+				writeXiError(w, r, xi.ErrInvalidInput)
+				return
+			}
+		}
 		flusher, ok := w.(http.Flusher)
 		if !ok {
 			WriteError(w, r, platform.ErrInternal("SSE.NO_FLUSHER", errors.New("response writer is not a flusher")))
 			return
 		}
 
-		// 先订阅、后查库，按 seq 去重，确保零漏事件。
+		// 先订阅再查库。通知可能乱序、合并或丢失，永远只从数据库推进游标。
 		subCh, unsub := d.Xi.Hub().Subscribe(sessionID)
 		defer unsub()
 
-		backlog, err := d.Xi.ListEventsAfter(r.Context(), uc.UserID, sessionID, afterSeq, 500)
+		page, err := d.Xi.ListEventsAfter(r.Context(), uc.UserID, sessionID, lastSeq, pageSize)
 		if err != nil {
 			writeXiError(w, r, err)
 			return
@@ -204,46 +241,45 @@ func handleXiSessionEventsSSE(d *Deps) http.HandlerFunc {
 		w.Header().Set("X-Accel-Buffering", "no")
 		w.WriteHeader(http.StatusOK)
 
-		lastSeq := afterSeq
-		writeSSE := func(ev xi.Event) bool {
-			if ev.Seq <= lastSeq {
-				return true
-			}
-			b, err := json.Marshal(ev)
-			if err != nil {
-				return true
-			}
-			if _, err := fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", ev.Seq, ev.Kind, b); err != nil {
-				return false
-			}
-			lastSeq = ev.Seq
-			flusher.Flush()
-			return true
-		}
-
-		for _, ev := range backlog {
-			if !writeSSE(ev) {
-				return
-			}
-		}
-		_, _ = fmt.Fprint(w, ": ready\n\n")
-		flusher.Flush()
-
-		ticker := time.NewTicker(sseHeartbeatInterval)
+		ticker := time.NewTicker(heartbeat)
 		defer ticker.Stop()
+		ready := false
 		for {
-			select {
-			case <-r.Context().Done():
+			for _, ev := range page {
+				b, err := json.Marshal(ev)
+				if err != nil || ev.Seq <= lastSeq {
+					return
+				}
+				if _, err := fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", ev.Seq, ev.Kind, b); err != nil {
+					return
+				}
+				lastSeq = ev.Seq
+			}
+			if len(page) < pageSize && !ready {
+				if _, err := fmt.Fprint(w, ": ready\n\n"); err != nil {
+					return
+				}
+				ready = true
+			}
+			flusher.Flush()
+			if len(page) < pageSize {
+				select {
+				case <-r.Context().Done():
+					return
+				case <-subCh:
+				case <-ticker.C:
+					if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
+						return
+					}
+					flusher.Flush()
+				}
+			}
+			page, err = d.Xi.ListEventsAfter(r.Context(), uc.UserID, sessionID, lastSeq, pageSize)
+			if err != nil {
+				if r.Context().Err() == nil {
+					d.Logger.Warn().Str("session_id", sessionID).Err(err).Msg("xi SSE catch-up failed")
+				}
 				return
-			case ev := <-subCh:
-				if !writeSSE(ev) {
-					return
-				}
-			case <-ticker.C:
-				if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
-					return
-				}
-				flusher.Flush()
 			}
 		}
 	}
@@ -481,12 +517,18 @@ func handleXiCancelTask(d *Deps) http.HandlerFunc {
 		}
 		uc := MustUser(r)
 		var body reqBody
-		_ = DecodeJSON(r, &body)
-		if err := d.Xi.CancelTask(r.Context(), uc.UserID, chi.URLParam(r, "id"), body.TaskID); err != nil {
+		if r.ContentLength != 0 {
+			if err := DecodeJSON(r, &body); err != nil {
+				WriteError(w, r, err)
+				return
+			}
+		}
+		res, err := d.Xi.CancelTask(r.Context(), uc.UserID, chi.URLParam(r, "id"), body.TaskID)
+		if err != nil {
 			writeXiError(w, r, err)
 			return
 		}
-		WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+		WriteJSON(w, http.StatusOK, res)
 	}
 }
 

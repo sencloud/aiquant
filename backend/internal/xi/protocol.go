@@ -67,12 +67,14 @@ const (
 	FramePing         FrameType = "ping"
 	FrameSessionBound FrameType = "session_bound"
 	FrameTaskEvent    FrameType = "task_event"
+	FrameTaskSync     FrameType = "task_sync"
 	FrameRPCResult    FrameType = "rpc_result"
 
 	// Server -> Desktop
 	FramePong       FrameType = "pong"
 	FrameRunTask    FrameType = "run_task"
 	FrameCancelTask FrameType = "cancel_task"
+	FrameTaskAck    FrameType = "task_ack"
 	FrameRPCCall    FrameType = "rpc_call"
 )
 
@@ -98,15 +100,22 @@ type HelloPayload struct {
 // SessionBoundPayload 桌面端首次创建 Cursor chat 后回报的映射。
 type SessionBoundPayload struct {
 	SessionID    string `json:"session_id"`
+	TaskID       string `json:"task_id,omitempty"`
 	EngineChatID string `json:"engine_chat_id"`
+}
+
+// TaskSyncPayload 在重放未确认事件之后发送，空数组表示没有存活的任务。
+type TaskSyncPayload struct {
+	Tasks []TaskRef `json:"tasks"`
 }
 
 // TaskEventPayload 桌面端实时上报的单个执行事件。
 type TaskEventPayload struct {
+	EventID   string          `json:"-"` // 仅取自 WSFrame.ID，旧客户端为空。
 	SessionID string          `json:"session_id"`
 	TaskID    string          `json:"task_id"`
 	Kind      EventKind       `json:"kind"`
-	Data      json.RawMessage `json:"data"`
+	Data      json.RawMessage `json:"data"` // artifact 可只含 delivery_error / retry_id，无 file_id。
 }
 
 // RunTaskPayload 云端下发给桌面端的任务指令。
@@ -130,11 +139,13 @@ type AttachmentMeta struct {
 	Size     int64  `json:"size_bytes"`
 }
 
-// CancelTaskPayload 通知桌面端立即终止指定任务。
-type CancelTaskPayload struct {
+type TaskRef struct {
 	SessionID string `json:"session_id"`
 	TaskID    string `json:"task_id"`
 }
+
+// CancelTaskPayload 通知桌面端立即终止指定任务。
+type CancelTaskPayload = TaskRef
 
 // RPCCallPayload 云端发起的同步轻量指令（如浏览目录 / 远程截屏 / 刷新模型）。
 type RPCCallPayload struct {

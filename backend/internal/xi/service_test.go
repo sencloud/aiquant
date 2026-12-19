@@ -43,7 +43,7 @@ func (m *memDesktopSender) Close() error {
 func newTestService(t *testing.T) (*xi.Service, *store.Store, int64) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	st, err := store.Open(platform.DBConfig{Path: dbPath})
+	st, err := store.Open(platform.DBConfig{Path: dbPath, BusyTimeoutMs: 5000, MaxOpenConns: 8, MaxIdleConns: 4})
 	if err != nil {
 		t.Fatalf("open test store: %v", err)
 	}
@@ -262,8 +262,9 @@ func TestCancelTaskReleasesSessionImmediatelyAndPreservesChineseFilename(t *test
 	}
 
 	// 即使桌面端不回发 task_cancelled，CancelTask 也必须立即释放会话锁并落库取消事件。
-	if err := svc.CancelTask(ctx, uid, sess.ID, disp.TaskID); err != nil {
-		t.Fatalf("CancelTask: %v", err)
+	cancelled, err := svc.CancelTask(ctx, uid, sess.ID, disp.TaskID)
+	if err != nil || !cancelled.OK || !cancelled.CancelSent || cancelled.Event == nil || cancelled.Event.Kind != xi.EventTaskCancelled {
+		t.Fatalf("CancelTask: %+v err=%v", cancelled, err)
 	}
 	after, err := svc.GetOwnedSession(ctx, uid, sess.ID)
 	if err != nil {
@@ -301,5 +302,8 @@ func TestCancelTaskReleasesSessionImmediatelyAndPreservesChineseFilename(t *test
 	}
 	if rec.Filename != "省公安厅架构差距分析.docx" {
 		t.Fatalf("expected preserved Chinese filename, got %q", rec.Filename)
+	}
+	if filepath.Base(rec.DiskPath) != rec.ID {
+		t.Fatalf("unexpected disk filename: %s", rec.DiskPath)
 	}
 }
