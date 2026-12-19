@@ -4,10 +4,12 @@ import 'dart:typed_data';
 
 import 'package:fincept_app/core/api/auth_models.dart';
 import 'package:fincept_app/models/xi.dart';
+import 'package:fincept_app/screens/xi/widgets/xi_workspace_sheet.dart';
 import 'package:fincept_app/screens/xi/xi_screen.dart';
 import 'package:fincept_app/services/xi_service.dart';
 import 'package:fincept_app/state/auth_state.dart';
 import 'package:fincept_app/state/xi_state.dart';
+import 'package:fincept_app/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -515,6 +517,46 @@ void main() {
     await tester.pumpAndSettle();
     return (auth, xi);
   }
+
+  testWidgets('工作目录弹窗显示深色子目录名，缺名时从路径取名并保留选定路径', (tester) async {
+    final fake = _FakeXiGateway()..rpc = Completer();
+    fake.rpc!.complete({
+      'path': 'D:\\',
+      'workspaces': ['D:\\'],
+      'entries': [
+        {'name': 'GitHub', 'path': r'D:\GitHub'},
+        {'name': ' ', 'path': 'D:\\项目文档\\'},
+      ],
+    });
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: _state(fake),
+      child: MaterialApp(
+        theme: AppTheme.build().copyWith(platform: TargetPlatform.iOS),
+        home: const Scaffold(body: Text('打开目录')),
+      ),
+    ));
+    final selected = showXiWorkspaceSheet(
+      tester.element(find.text('打开目录')),
+      machine: fake.machine,
+      currentPath: 'D:\\',
+    );
+    await tester.pumpAndSettle();
+
+    Color? textColor(String label) => tester
+        .widget<RichText>(find.descendant(
+          of: find.text(label),
+          matching: find.byType(RichText),
+        ))
+        .text
+        .style
+        ?.color;
+    expect(textColor('GitHub'), AppColors.textPrimary);
+    expect(textColor('D:'), AppColors.brandDeep);
+    expect(textColor('项目文档'), AppColors.textPrimary);
+    await tester.tap(find.text('选定').last);
+    await tester.pumpAndSettle();
+    expect(await selected, 'D:\\项目文档\\');
+  });
 
   testWidgets('零键盘高度也可主动收键盘，切会话清空草稿并失焦', (tester) async {
     final fake = _FakeXiGateway();

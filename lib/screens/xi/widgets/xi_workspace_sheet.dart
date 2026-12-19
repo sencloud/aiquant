@@ -73,6 +73,7 @@ class _XiWorkspaceSheetState extends State<_XiWorkspaceSheet> {
   Widget build(BuildContext context) {
     final current = _listing?.path ?? widget.initialPath;
     final roots = _listing?.workspaces ?? widget.machine.workspaces;
+    final directoryStyle = AppType.body.copyWith(color: AppColors.textPrimary);
 
     return SafeArea(
       child: SizedBox(
@@ -101,12 +102,19 @@ class _XiWorkspaceSheetState extends State<_XiWorkspaceSheet> {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
                   itemCount: roots.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: AppSpace.sm),
+                  separatorBuilder: (_, __) =>
+                      const SizedBox(width: AppSpace.sm),
                   itemBuilder: (_, i) {
                     final r = roots[i];
                     final selected = current == r;
                     return ChoiceChip(
                       label: Text(_shortName(r)),
+                      labelStyle: AppType.caption.copyWith(
+                        color: selected
+                            ? AppColors.brandDeep
+                            : AppColors.textPrimary,
+                      ),
+                      checkmarkColor: AppColors.brandDeep,
                       selected: selected,
                       onSelected: (_) {
                         if (widget.machine.online) {
@@ -166,16 +174,24 @@ class _XiWorkspaceSheetState extends State<_XiWorkspaceSheet> {
                                 _listing!.parent!.isNotEmpty)
                               ListTile(
                                 leading: const Icon(Icons.arrow_upward_rounded),
-                                title: const Text('返回上级目录'),
+                                title: Text('返回上级目录', style: directoryStyle),
                                 onTap: () => _browse(_listing!.parent!),
                               ),
-                            for (final entry in _listing?.entries ?? const <XiDirEntry>[])
+                            for (final entry
+                                in _listing?.entries ?? const <XiDirEntry>[])
                               ListTile(
                                 leading: Icon(
                                   Icons.folder_outlined,
                                   color: AppColors.brand,
                                 ),
-                                title: Text(entry.name),
+                                title: Text(
+                                  entry.name.trim().isEmpty
+                                      ? _shortName(entry.path)
+                                      : entry.name,
+                                  style: directoryStyle,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                                 trailing: TextButton(
                                   onPressed: () =>
                                       Navigator.of(context).pop(entry.path),

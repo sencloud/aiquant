@@ -301,6 +301,44 @@ async fn send_hello(state: &Arc<AppState>, tx: &mpsc::UnboundedSender<WsFrame>) 
     });
 }
 
+/// 仅用于桌面列表和日志。执行器仍然使用 payload.prompt 原文。
+fn task_preview(prompt: &str) -> String {
+    const LIMIT: usize = 32;
+    let prompt = prompt.trim();
+    if prompt.is_empty() {
+        return "附件任务".into();
+    }
+    let count = prompt.chars().count();
+    if count <= LIMIT {
+        return prompt.split_whitespace().collect::<Vec<_>>().join(" ");
+    }
+
+    // “根据…，生成…”一类请求优先显示要做的事，不把背景当作任务名。
+    let mut clauses = prompt
+        .split(['，', '。', '；', '！', '？', '\n', ';'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let first = clauses.next().unwrap_or(prompt);
+    let is_context = ["根据", "基于", "参考", "按照", "结合", "你好", "您好"]
+        .iter()
+        .any(|prefix| first.trim_start_matches('请').starts_with(prefix));
+    let subject = clauses
+        .next()
+        .filter(|next| {
+            is_context
+                && !["要求", "注意", "不要", "格式", "其中"]
+                    .iter()
+                    .any(|prefix| next.starts_with(prefix))
+        })
+        .unwrap_or(first);
+    let mut chars = subject.chars();
+    let mut summary: String = chars.by_ref().take(LIMIT).collect();
+    if chars.next().is_some() {
+        summary.push('…');
+    }
+    format!("任务摘要：{summary}（已接收 {count} 字）")
+}
+
 fn handle_incoming_frame(
     state: Arc<AppState>,
     tx: mpsc::UnboundedSender<WsFrame>,
@@ -316,19 +354,20 @@ fn handle_incoming_frame(
             else {
                 return;
             };
+            let preview = task_preview(&payload.prompt);
             // 在处理下一帧前登记，避免在 spawn 调度或附件下载期间丢失停止指令。
             let Some(cancel) = state.register_task(ActiveTaskInfo {
                 task_id: payload.task_id.clone(),
                 session_id: payload.session_id.clone(),
                 workspace: payload.workspace_path.clone(),
-                prompt_preview: payload.prompt.chars().take(48).collect(),
+                prompt_preview: preview.clone(),
                 started_at: Local::now().format("%H:%M:%S").to_string(),
             }) else {
                 return;
             };
             tokio::spawn(async move {
                 let task_id = payload.task_id.clone();
-                execute_run_task(state.clone(), delivery, payload, cancel).await;
+                execute_run_task(state.clone(), delivery, payload, preview, cancel).await;
                 state.finish_task(&task_id);
             });
         }
@@ -357,6 +396,7 @@ async fn execute_run_task(
     state: Arc<AppState>,
     delivery: Arc<Delivery>,
     mut payload: RunTaskPayload,
+    preview: String,
     cancel: CancellationToken,
 ) {
     let sink: Arc<dyn EventSink> = Arc::new(WsEventSink {
@@ -435,7 +475,6 @@ async fn execute_run_task(
         return;
     }
 
-    let preview: String = payload.prompt.chars().take(48).collect();
     state.audit.record(
         "run_task",
         &payload.session_id,
@@ -451,7 +490,7 @@ async fn execute_run_task(
     state.push_activity(
         "task",
         format!("收到手机指令（{:?} · {}）", payload.mode, model_tag),
-        preview.clone(),
+        preview,
         Some(payload.task_id.clone()),
     );
 
@@ -591,5 +630,40 @@ fn guess_mime_type(path: &Path) -> &'static str {
         "webp" => "image/webp",
         "zip" => "application/zip",
         _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::task_preview;
+
+    #[test]
+    fn preview_keeps_short_tasks_and_names_attachment_only_tasks() {
+        assert_eq!(task_preview("整理项目文档"), "整理项目文档");
+        assert_eq!(task_preview(" \n"), "附件任务");
+        assert_eq!(task_preview(&"中".repeat(32)), "中".repeat(32));
+    }
+
+    #[test]
+    fn preview_names_the_request_and_counts_the_entire_prompt() {
+        let prompt = "根据招标文件，输出档案系统高并发改造方案，要求提供架构图和完整的 Word 文档。";
+        assert_eq!(
+            task_preview(prompt),
+            format!(
+                "任务摘要：输出档案系统高并发改造方案（已接收 {} 字）",
+                prompt.chars().count()
+            )
+        );
+        let prompt = "根据会议纪要整理本周待办事项，要求明确每件事项对应的责任人以及完成时间。";
+        assert!(task_preview(prompt).contains("根据会议纪要整理本周待办事项"));
+    }
+
+    #[test]
+    fn preview_marks_a_cut_inside_a_long_clause() {
+        let prompt = "文".repeat(31) + "📄末尾";
+        assert_eq!(
+            task_preview(&prompt),
+            format!("任务摘要：{}📄…（已接收 34 字）", "文".repeat(31))
+        );
     }
 }
