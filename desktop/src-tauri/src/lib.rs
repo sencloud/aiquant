@@ -19,7 +19,7 @@ use tracing_subscriber::EnvFilter;
 
 use crate::config::DesktopConfig;
 use crate::protocol::{ExecMode, PairPollResp, PairRequestResp};
-use crate::runner::cursor_cli::ModelOption;
+use crate::runner::cursor_cli::{CursorUpdateResult, ModelOption};
 use crate::runner::RunnerHealth;
 use crate::state::{AppSnapshot, AppState};
 
@@ -44,6 +44,46 @@ fn launch_cursor_login(state: State<'_, Arc<AppState>>) -> Result<(), String> {
 #[tauri::command]
 async fn list_cursor_models(state: State<'_, Arc<AppState>>) -> Result<Vec<ModelOption>, String> {
     Ok(state.cursor_runner.list_model_options().await)
+}
+
+#[tauri::command]
+async fn upgrade_cursor_cli(
+    state: State<'_, Arc<AppState>>,
+) -> Result<CursorUpdateResult, String> {
+    state.push_activity(
+        "info",
+        "开始升级 Cursor Agent CLI",
+        "正在执行 agent update 检查并下载最新版本…",
+        None,
+    );
+    match state.cursor_runner.upgrade_cli().await {
+        Ok(res) => {
+            let detail = if res.updated {
+                format!("{} → {}", res.before_version, res.after_version)
+            } else if !res.after_version.is_empty() {
+                format!("已是最新版本 ({})", res.after_version)
+            } else {
+                res.output.clone()
+            };
+            state.push_activity(
+                "task",
+                if res.updated {
+                    "Cursor Agent CLI 升级完成"
+                } else {
+                    "Cursor Agent CLI 检查完成"
+                },
+                detail,
+                None,
+            );
+            state.trigger_reconnect();
+            Ok(res)
+        }
+        Err(err) => {
+            let msg = err.to_string();
+            state.push_activity("error", "Cursor Agent CLI 升级失败", &msg, None);
+            Err(msg)
+        }
+    }
 }
 
 #[tauri::command]
@@ -275,6 +315,7 @@ pub fn run() {
             check_cursor_health,
             launch_cursor_login,
             list_cursor_models,
+            upgrade_cursor_cli,
             request_pair_code,
             poll_pair_code,
             update_settings,

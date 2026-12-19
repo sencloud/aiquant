@@ -53,6 +53,13 @@ export interface ModelOption {
   label: string;
 }
 
+export interface CursorUpdateResult {
+  updated: boolean;
+  before_version: string;
+  after_version: string;
+  output: string;
+}
+
 export interface PairRequestResp {
   code: string;
   poll_secret: string;

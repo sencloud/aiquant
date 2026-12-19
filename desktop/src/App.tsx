@@ -5,6 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { QRCodeSVG } from "qrcode.react";
 import {
   Activity,
+  ArrowUpCircle,
   Cpu,
   FolderOpen,
   KeyRound,
@@ -20,6 +21,7 @@ import {
 
 import type {
   AppSnapshot,
+  CursorUpdateResult,
   ExecMode,
   ModelOption,
   PairPollResp,
@@ -42,6 +44,11 @@ export default function App() {
   const [pairError, setPairError] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [savedHint, setSavedHint] = useState("");
+  const [upgradingCli, setUpgradingCli] = useState(false);
+  const [upgradeNotice, setUpgradeNotice] = useState<{
+    kind: "ok" | "info" | "error";
+    text: string;
+  } | null>(null);
 
   // 设置页表单状态
   const [serverUrl, setServerUrl] = useState("");
@@ -220,6 +227,38 @@ export default function App() {
     }
   };
 
+  const upgradeCursorCli = async () => {
+    setUpgradingCli(true);
+    setUpgradeNotice({
+      kind: "info",
+      text: "正在执行 agent update 检查并下载最新版本，请稍候…",
+    });
+    try {
+      const res = await invoke<CursorUpdateResult>("upgrade_cursor_cli");
+      if (res.updated) {
+        setUpgradeNotice({
+          kind: "ok",
+          text: `升级成功：${res.before_version} → ${res.after_version}`,
+        });
+      } else {
+        setUpgradeNotice({
+          kind: "info",
+          text: res.after_version
+            ? `当前已是最新版本（${res.after_version}）`
+            : res.output || "检查升级完成",
+        });
+      }
+      await Promise.all([loadHealth(), loadModels()]);
+    } catch (e) {
+      setUpgradeNotice({
+        kind: "error",
+        text: `升级失败：${String(e)}`,
+      });
+    } finally {
+      setUpgradingCli(false);
+    }
+  };
+
   const saveSettings = async () => {
     setSaving(true);
     setSavedHint("");
@@ -392,8 +431,18 @@ export default function App() {
                       <KeyRound size={14} /> 登录 Cursor
                     </button>
                   )}
+                  {health?.executable && (
+                    <button
+                      className="btn"
+                      disabled={upgradingCli}
+                      onClick={upgradeCursorCli}
+                    >
+                      <ArrowUpCircle size={14} /> {upgradingCli ? "升级中…" : "升级 CLI"}
+                    </button>
+                  )}
                   <button
                     className="btn"
+                    disabled={upgradingCli}
                     onClick={() => {
                       loadHealth();
                       loadModels();
@@ -403,6 +452,30 @@ export default function App() {
                   </button>
                 </div>
               </div>
+              {upgradeNotice && (
+                <div
+                  style={{
+                    marginTop: 12,
+                    padding: "8px 12px",
+                    borderRadius: 8,
+                    fontSize: 12,
+                    background:
+                      upgradeNotice.kind === "ok"
+                        ? "#dcfce7"
+                        : upgradeNotice.kind === "error"
+                          ? "#fee2e2"
+                          : "var(--brand-soft)",
+                    color:
+                      upgradeNotice.kind === "ok"
+                        ? "var(--ok)"
+                        : upgradeNotice.kind === "error"
+                          ? "var(--danger)"
+                          : "var(--brand)",
+                  }}
+                >
+                  {upgradeNotice.text}
+                </div>
+              )}
               <div
                 className="row-between"
                 style={{

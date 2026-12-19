@@ -30,6 +30,14 @@ pub struct ModelOption {
     pub label: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct CursorUpdateResult {
+    pub updated: bool,
+    pub before_version: String,
+    pub after_version: String,
+    pub output: String,
+}
+
 pub struct CursorCliRunner {
     custom_path: RwLock<Option<String>>,
     api_key: RwLock<Option<String>>,
@@ -265,6 +273,60 @@ impl CursorCliRunner {
         let out = out_task.await.unwrap_or_default();
         let err = err_task.await.unwrap_or_default();
         Ok((status.success(), out, err))
+    }
+
+    /// 执行 `agent update` 自动将本机 Cursor Agent CLI 升级到最新版本。
+    pub async fn upgrade_cli(&self) -> Result<CursorUpdateResult> {
+        let Some(exe) = self.resolve_executable() else {
+            bail!("未找到 Cursor Agent CLI，无法执行升级");
+        };
+
+        let before_version = self
+            .run_short_command(&exe, &["--version".to_string()], Duration::from_secs(8))
+            .await
+            .ok()
+            .filter(|(ok, _, _)| *ok)
+            .map(|(_, out, _)| out.trim().to_string())
+            .unwrap_or_default();
+
+        // 给升级下载解压留足 3 分钟超时。
+        let (ok, stdout, stderr) = self
+            .run_short_command(&exe, &["update".to_string()], Duration::from_secs(180))
+            .await
+            .context("启动 Cursor CLI 升级进程失败")?;
+
+        let raw_output = format!("{}\n{}", strip_ansi(&stdout), strip_ansi(&stderr));
+        let cleaned_lines: Vec<&str> = raw_output
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect();
+        let summary = cleaned_lines.join("\n");
+
+        let after_version = self
+            .run_short_command(&exe, &["--version".to_string()], Duration::from_secs(8))
+            .await
+            .ok()
+            .filter(|(vok, _, _)| *vok)
+            .map(|(_, out, _)| out.trim().to_string())
+            .unwrap_or_else(|| before_version.clone());
+
+        let updated = !after_version.is_empty() && after_version != before_version;
+        if !ok && !updated {
+            let reason = if summary.is_empty() {
+                "Cursor Agent CLI 升级失败或超时，请检查网络连接后重试".to_string()
+            } else {
+                truncate_chars(&summary, 320)
+            };
+            bail!("{reason}");
+        }
+
+        Ok(CursorUpdateResult {
+            updated,
+            before_version,
+            after_version,
+            output: truncate_chars(&summary, 400),
+        })
     }
 
     /// 拉取本机 Cursor 账号可用的完整模型清单（带可读名称与 ID）。
