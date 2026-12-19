@@ -38,6 +38,8 @@ pub enum FrameType {
     Ping,
     SessionBound,
     TaskEvent,
+    TaskAck,
+    TaskSync,
     RpcResult,
     Pong,
     RunTask,
@@ -70,6 +72,8 @@ pub struct HelloPayload {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionBoundPayload {
     pub session_id: String,
+    #[serde(default)]
+    pub task_id: String,
     pub engine_chat_id: String,
 }
 

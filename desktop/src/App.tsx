@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -22,6 +22,7 @@ import {
 import type {
   AppSnapshot,
   CursorUpdateResult,
+  DesktopConfig,
   ExecMode,
   ModelOption,
   PairPollResp,
@@ -31,19 +32,32 @@ import type {
 
 type NavTab = "dashboard" | "activity" | "workspaces" | "settings";
 
+const autoModel: ModelOption = { id: "auto", label: "Auto（自动路由）" };
+
+// 持久化路径以 Rust 解析后的结果为准；兼容旧配置中的 Windows 分隔符与大小写。
+function sameWorkspace(a: string, b: string) {
+  if (a === b) return true;
+  if (!navigator.platform.startsWith("Win")) return false;
+  const key = (path: string) => path.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+  return key(a) === key(b);
+}
+
 export default function App() {
   const [tab, setTab] = useState<NavTab>("dashboard");
   const [snap, setSnap] = useState<AppSnapshot | null>(null);
   const [health, setHealth] = useState<RunnerHealth | null>(null);
-  const [models, setModels] = useState<ModelOption[]>([
-    { id: "auto", label: "Auto（自动路由）" },
-  ]);
+  const [models, setModels] = useState<ModelOption[]>([autoModel]);
+  const healthRequest = useRef(0);
+  const modelsRequest = useRef(0);
+  const loginPending = useRef(false);
+  const upgrading = useRef(false);
   const [loadingModels, setLoadingModels] = useState(false);
   const [modelSearch, setModelSearch] = useState("");
   const [pair, setPair] = useState<PairRequestResp | null>(null);
   const [pairError, setPairError] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [savedHint, setSavedHint] = useState("");
+  const [settingsError, setSettingsError] = useState("");
   const [upgradingCli, setUpgradingCli] = useState(false);
   const [upgradeNotice, setUpgradeNotice] = useState<{
     kind: "ok" | "info" | "error";
@@ -57,57 +71,89 @@ export default function App() {
   const [cursorApiKey, setCursorApiKey] = useState("");
   const [defaultMode, setDefaultMode] = useState<ExecMode>("agent");
   const [defaultModel, setDefaultModel] = useState("auto");
-  const [defaultCwdInput, setDefaultCwdInput] = useState("");
+  const [cwdDraft, setCwdDraft] = useState<string | null>(null);
+  const [savingWorkspace, setSavingWorkspace] = useState(false);
+  const defaultCwdInput = cwdDraft ?? snap?.config.default_cwd ?? "";
 
   const loadHealth = async () => {
+    const request = ++healthRequest.current;
+    setHealth(null);
     try {
       const h = await invoke<RunnerHealth>("check_cursor_health");
-      setHealth(h);
-    } catch {
-      // ignore
+      if (healthRequest.current === request) setHealth(h);
+    } catch (e) {
+      if (healthRequest.current === request) {
+        setHealth({ engine: "cursor", available: false, executable: "", version: "", message: `检测失败：${String(e)}` });
+      }
     }
   };
 
   const loadModels = async () => {
+    const request = ++modelsRequest.current;
+    setModels([autoModel]);
     setLoadingModels(true);
     try {
       const list = await invoke<ModelOption[]>("list_cursor_models");
-      if (list.length > 0) {
+      if (modelsRequest.current === request && list.length > 0) {
         setModels(list);
       }
     } catch {
-      // ignore
+      // 保留 Auto 兜底，不能复用上一账号的可用列表。
     } finally {
-      setLoadingModels(false);
+      if (modelsRequest.current === request) setLoadingModels(false);
     }
   };
 
   useEffect(() => {
-    invoke<AppSnapshot>("get_snapshot").then((s) => {
+    let disposed = false;
+    let initialized = false;
+    const applySnapshot = (s: AppSnapshot) => {
+      if (disposed) return;
       setSnap(s);
+      if (initialized) return;
+      initialized = true;
       setServerUrl(s.config.server_url);
       setMachineName(s.config.machine_name);
       setCursorPath(s.config.cursor_cli_path ?? "");
       setCursorApiKey(s.config.cursor_api_key ?? "");
       setDefaultMode(s.config.default_mode);
       setDefaultModel(s.config.default_model || "auto");
-      setDefaultCwdInput(s.config.default_cwd ?? "");
-    });
-    loadHealth();
-    loadModels();
-
-    const unlistenState = listen<AppSnapshot>("xi://state", (ev) => {
-      setSnap(ev.payload);
-      setDefaultCwdInput(ev.payload.config.default_cwd ?? "");
+    };
+    const unlistenState = listen<AppSnapshot>("xi://state", (ev) => applySnapshot(ev.payload));
+    unlistenState.then(async () => {
+      if (disposed) return;
+      const initial = await invoke<AppSnapshot>("get_snapshot");
+      if (!initialized) applySnapshot(initial);
     });
     const unlistenUpgrade = listen<string>("xi://cli-upgrade", (ev) => {
-      setUpgradeNotice({ kind: "info", text: ev.payload });
+      if (!disposed && upgrading.current) setUpgradeNotice({ kind: "info", text: ev.payload });
     });
+    const onFocus = () => {
+      if (!loginPending.current) return;
+      loginPending.current = false;
+      loadHealth();
+      loadModels();
+    };
+    window.addEventListener("focus", onFocus);
     return () => {
+      disposed = true;
+      window.removeEventListener("focus", onFocus);
       unlistenState.then((u) => u());
       unlistenUpgrade.then((u) => u());
     };
   }, []);
+
+  useEffect(() => {
+    if (!snap) return;
+    setModelSearch("");
+    setUpgradeNotice(null);
+    loadHealth();
+    loadModels();
+    return () => {
+      healthRequest.current++;
+      modelsRequest.current++;
+    };
+  }, [!!snap, snap?.config.cursor_cli_path, snap?.config.cursor_api_key]);
 
   // 未配对时自动申请配对码并每 2 秒轮询是否已被手机认领
   const refreshPairCode = async () => {
@@ -181,6 +227,22 @@ export default function App() {
     });
   };
 
+  const saveWorkspaces = async (input: { default_cwd: string; workspaces?: string[] }, clearDraft = false) => {
+    setSavingWorkspace(true);
+    try {
+      const updated = await invoke<DesktopConfig>("update_settings", { input });
+      setSnap((prev) => prev && ({
+        ...prev,
+        config: { ...prev.config, default_cwd: updated.default_cwd, workspaces: updated.workspaces },
+      }));
+      if (clearDraft) setCwdDraft(null);
+    } catch (e) {
+      alert(`工作区保存失败：${String(e)}`);
+    } finally {
+      setSavingWorkspace(false);
+    }
+  };
+
   const addWorkspace = async () => {
     const picked = await open({
       directory: true,
@@ -188,12 +250,9 @@ export default function App() {
       title: "选择允许手机访问的工作目录",
     });
     if (typeof picked !== "string" || !picked) return;
-    const next = Array.from(new Set([...snap.config.workspaces, picked]));
-    await invoke("update_settings", {
-      input: {
-        workspaces: next,
-        default_cwd: snap.config.default_cwd || picked,
-      },
+    await saveWorkspaces({
+      workspaces: [...snap.config.workspaces, picked],
+      default_cwd: snap.config.default_cwd || picked,
     });
   };
 
@@ -209,29 +268,30 @@ export default function App() {
   };
 
   const removeWorkspace = async (dir: string) => {
-    const next = snap.config.workspaces.filter((w) => w !== dir);
+    const next = snap.config.workspaces.filter((w) => !sameWorkspace(w, dir));
     const nextDefault =
-      snap.config.default_cwd === dir ? (next[0] ?? "") : snap.config.default_cwd;
-    await invoke("update_settings", {
-      input: { workspaces: next, default_cwd: nextDefault },
-    });
+      sameWorkspace(snap.config.default_cwd, dir) ? (next[0] ?? "") : snap.config.default_cwd;
+    await saveWorkspaces({ workspaces: next, default_cwd: nextDefault });
   };
 
   const setDefaultWorkspace = async (dir: string) => {
     const trimmed = dir.trim();
     if (!trimmed) return;
-    await invoke("update_settings", { input: { default_cwd: trimmed } });
+    await saveWorkspaces({ default_cwd: trimmed }, true);
   };
 
   const launchCursorLogin = async () => {
+    loginPending.current = true;
     try {
       await invoke("launch_cursor_login");
     } catch (e) {
+      loginPending.current = false;
       alert(`启动登录失败：${String(e)}`);
     }
   };
 
   const upgradeCursorCli = async () => {
+    upgrading.current = true;
     setUpgradingCli(true);
     setUpgradeNotice({
       kind: "info",
@@ -247,27 +307,30 @@ export default function App() {
       } else {
         setUpgradeNotice({
           kind: "info",
-          text: res.after_version
+          text: res.up_to_date
             ? `当前已是最新版本（${res.after_version}）`
-            : res.output || "检查升级完成",
+            : `当前版本为 ${res.after_version}，未确认有更新。`,
         });
       }
-      await Promise.all([loadHealth(), loadModels()]);
     } catch (e) {
       setUpgradeNotice({
         kind: "error",
         text: `升级失败：${String(e)}`,
       });
     } finally {
+      upgrading.current = false;
       setUpgradingCli(false);
+      loadHealth();
+      loadModels();
     }
   };
 
   const saveSettings = async () => {
     setSaving(true);
     setSavedHint("");
+    setSettingsError("");
     try {
-      await invoke("update_settings", {
+      const updated = await invoke<DesktopConfig>("update_settings", {
         input: {
           server_url: serverUrl,
           machine_name: machineName,
@@ -277,9 +340,24 @@ export default function App() {
           default_model: defaultModel.trim() || "auto",
         },
       });
-      await loadHealth();
-      setSavedHint("已保存并同步");
+      if (updated.cursor_cli_path === snap.config.cursor_cli_path &&
+          updated.cursor_api_key === snap.config.cursor_api_key) {
+        loadHealth();
+        loadModels();
+      } else {
+        setSnap((prev) => prev && ({
+          ...prev,
+          config: {
+            ...prev.config,
+            cursor_cli_path: updated.cursor_cli_path,
+            cursor_api_key: updated.cursor_api_key,
+          },
+        }));
+      }
+      setSavedHint("设置已保存");
       window.setTimeout(() => setSavedHint(""), 2500);
+    } catch (e) {
+      setSettingsError(`保存失败：${String(e)}`);
     } finally {
       setSaving(false);
     }
@@ -404,7 +482,7 @@ export default function App() {
                   <div className="muted">
                     默认工作区：<span className="mono">{snap.config.default_cwd || "未设置"}</span>
                   </div>
-                  <button className="btn" onClick={pickDefaultWorkspace}>
+                  <button className="btn" disabled={savingWorkspace} onClick={pickDefaultWorkspace}>
                     <FolderOpen size={14} /> 修改默认工作区
                   </button>
                 </div>
@@ -427,18 +505,18 @@ export default function App() {
                   )}
                 </div>
                 <div className="row">
-                  <span className={`badge ${health?.available ? "ok" : "error"}`}>
-                    {health?.available ? "已就绪" : "未就绪"}
+                  <span className={`badge ${!health ? "warn" : health.available ? "ok" : "error"}`}>
+                    {!health ? "检测中" : health.available ? "已就绪" : "未就绪"}
                   </span>
-                  {health && !health.available && health.executable && (
-                    <button className="btn btn-primary" onClick={launchCursorLogin}>
+                  {health && !health.available && health.version && (
+                    <button className="btn btn-primary" disabled={upgradingCli} onClick={launchCursorLogin}>
                       <KeyRound size={14} /> 登录 Cursor
                     </button>
                   )}
-                  {health?.executable && (
+                  {health?.version && (
                     <button
                       className="btn"
-                      disabled={upgradingCli}
+                      disabled={upgradingCli || saving}
                       onClick={upgradeCursorCli}
                     >
                       <ArrowUpCircle size={14} /> {upgradingCli ? "升级中…" : "升级 CLI"}
@@ -446,7 +524,7 @@ export default function App() {
                   )}
                   <button
                     className="btn"
-                    disabled={upgradingCli}
+                    disabled={upgradingCli || !health}
                     onClick={() => {
                       loadHealth();
                       loadModels();
@@ -560,7 +638,7 @@ export default function App() {
           <>
             <div className="page-header">
               <h1 className="page-title">工作区白名单</h1>
-              <button className="btn btn-primary" onClick={addWorkspace}>
+              <button className="btn btn-primary" disabled={savingWorkspace} onClick={addWorkspace}>
                 <FolderOpen size={14} /> 添加允许目录
               </button>
             </div>
@@ -575,7 +653,7 @@ export default function App() {
                     手机端新建会话或未指定目录时，Agent 默认在此目录下运行（修改后会自动加入下方白名单）。
                   </div>
                 </div>
-                <button className="btn btn-primary" onClick={pickDefaultWorkspace}>
+                <button className="btn btn-primary" disabled={savingWorkspace} onClick={pickDefaultWorkspace}>
                   <FolderOpen size={14} /> 选择目录
                 </button>
               </div>
@@ -589,14 +667,15 @@ export default function App() {
                     border: "1px solid var(--border-dim)",
                   }}
                   value={defaultCwdInput}
-                  onChange={(e) => setDefaultCwdInput(e.target.value)}
+                  disabled={savingWorkspace}
+                  onChange={(e) => setCwdDraft(e.target.value === snap.config.default_cwd ? null : e.target.value)}
                   placeholder="输入默认工作区路径，例如 D:\GitHub\aiquant"
                 />
                 <button
                   className="btn"
                   disabled={
-                    !defaultCwdInput.trim() ||
-                    defaultCwdInput.trim() === snap.config.default_cwd
+                    savingWorkspace || !defaultCwdInput.trim() ||
+                    sameWorkspace(defaultCwdInput.trim(), snap.config.default_cwd)
                   }
                   onClick={() => setDefaultWorkspace(defaultCwdInput)}
                 >
@@ -613,14 +692,14 @@ export default function App() {
                 <div key={dir} className="list-item">
                   <div className="mono">{dir}</div>
                   <div className="row">
-                    {snap.config.default_cwd === dir ? (
+                    {sameWorkspace(snap.config.default_cwd, dir) ? (
                       <span className="badge ok">默认工作区</span>
                     ) : (
-                      <button className="btn" onClick={() => setDefaultWorkspace(dir)}>
+                      <button className="btn" disabled={savingWorkspace} onClick={() => setDefaultWorkspace(dir)}>
                         设为默认
                       </button>
                     )}
-                    <button className="btn btn-danger" onClick={() => removeWorkspace(dir)}>
+                    <button className="btn btn-danger" disabled={savingWorkspace} onClick={() => removeWorkspace(dir)}>
                       <Trash2 size={14} />
                     </button>
                   </div>
@@ -714,10 +793,11 @@ export default function App() {
               </div>
 
               <div className="row">
-                <button className="btn btn-primary" disabled={saving} onClick={saveSettings}>
+                <button className="btn btn-primary" disabled={saving || upgradingCli} onClick={saveSettings}>
                   {saving ? "保存中…" : "保存并应用"}
                 </button>
                 {savedHint && <span className="badge ok">{savedHint}</span>}
+                {settingsError && <span className="badge error">{settingsError}</span>}
               </div>
             </div>
           </>

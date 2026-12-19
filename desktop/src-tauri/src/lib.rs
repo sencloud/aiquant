@@ -19,7 +19,7 @@ use tracing_subscriber::EnvFilter;
 
 use crate::config::DesktopConfig;
 use crate::protocol::{ExecMode, PairPollResp, PairRequestResp};
-use crate::runner::cursor_cli::{CursorUpdateResult, ModelOption};
+use crate::runner::cursor_cli::{validate_cli_path, CursorUpdateResult, ModelOption};
 use crate::runner::RunnerHealth;
 use crate::state::{AppSnapshot, AppState};
 
@@ -68,10 +68,10 @@ async fn upgrade_cursor_cli(
         Ok(res) => {
             let detail = if res.updated {
                 format!("{} → {}", res.before_version, res.after_version)
-            } else if !res.after_version.is_empty() {
+            } else if res.up_to_date {
                 format!("已是最新版本 ({})", res.after_version)
             } else {
-                res.output.clone()
+                format!("当前版本 {}，未确认有更新", res.after_version)
             };
             state.push_activity(
                 "task",
@@ -173,6 +173,18 @@ fn update_settings(
     state: State<'_, Arc<AppState>>,
     input: UpdateSettingsInput,
 ) -> Result<DesktopConfig, String> {
+    let workspace_update = if input.default_cwd.is_some() || input.workspaces.is_some() {
+        Some(
+            state.config()
+                .checked_workspaces(input.default_cwd.as_deref(), input.workspaces.as_deref())
+                .map_err(|e| e.to_string())?,
+        )
+    } else {
+        None
+    };
+    if let Some(path) = input.cursor_cli_path.as_deref().filter(|p| !p.trim().is_empty()) {
+        validate_cli_path(path).map_err(|e| e.to_string())?;
+    }
     let updated = state
         .update_config(|c| {
             if let Some(v) = input.server_url {
@@ -185,16 +197,9 @@ fn update_settings(
                     c.machine_name = v.trim().to_string();
                 }
             }
-            if let Some(v) = input.workspaces {
-                c.workspaces = v;
-            }
-            if let Some(v) = input.default_cwd {
-                let cleaned = v.trim().to_string();
-                c.default_cwd = cleaned.clone();
-                // 默认工作区自动纳入白名单，避免修改默认目录后被安全护栏自我拦截。
-                if !cleaned.is_empty() && !c.workspaces.iter().any(|w| w.eq_ignore_ascii_case(&cleaned)) {
-                    c.workspaces.insert(0, cleaned);
-                }
+            if let Some((default, roots)) = workspace_update {
+                c.default_cwd = default;
+                c.workspaces = roots;
             }
             if let Some(v) = input.default_model {
                 if !v.trim().is_empty() {

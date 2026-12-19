@@ -25,6 +25,31 @@ pub fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
     path
 }
 
+/// 保存配置和执行白名单校验使用同一套路径解析。相对路径不得隐式指向进程启动目录。
+fn canonical_directory(raw: &str) -> Result<PathBuf> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        bail!("未配置可用工作目录");
+    }
+    let path = Path::new(raw);
+    if !path.is_absolute() {
+        bail!("工作目录必须为绝对路径：{raw}");
+    }
+    let canonical = fs::canonicalize(path)
+        .map_err(|e| anyhow::anyhow!("工作目录不存在或无法访问 ({raw}): {e}"))?;
+    if !canonical.is_dir() {
+        bail!("目标路径不是目录: {raw}");
+    }
+    Ok(canonical)
+}
+
+pub(crate) fn workspace_path(raw: &str) -> Result<String> {
+    strip_verbatim_prefix(canonical_directory(raw)?)
+        .into_os_string()
+        .into_string()
+        .map_err(|_| anyhow::anyhow!("无法将工作目录转换为有效文本"))
+}
+
 /// WorkspaceGuard 校验远程请求的目标目录是否落在允许的工作区白名单内，
 /// 阻断目录穿越（`..`）与越权系统路径访问。
 pub struct WorkspaceGuard;
@@ -36,15 +61,7 @@ impl WorkspaceGuard {
         } else {
             requested.trim()
         };
-        if target_raw.is_empty() {
-            bail!("未配置可用工作目录");
-        }
-        let target = fs::canonicalize(Path::new(target_raw))
-            .map_err(|e| anyhow::anyhow!("工作目录不存在或无法访问 ({target_raw}): {e}"))?;
-
-        if !target.is_dir() {
-            bail!("目标路径不是目录: {}", strip_verbatim_prefix(target).display());
-        }
+        let target = canonical_directory(target_raw)?;
 
         // 若未配置白名单，仅允许 fallback 目录树；若配置了白名单，必须在任一白名单根目录之内。
         let roots: Vec<&str> = if allowed_roots.is_empty() {
@@ -54,8 +71,10 @@ impl WorkspaceGuard {
         };
 
         for root in roots {
-            if let Ok(canon_root) = fs::canonicalize(Path::new(root)) {
-                if target == canon_root || target.starts_with(&canon_root) {
+            if let Ok(canon_root) = canonical_directory(root) {
+                // canonicalize 在 Windows 返回实际磁盘大小写；逐组件比较，不能对整条路径转小写，
+                // 否则大小写敏感卷上的同名兄弟目录也会被放行。
+                if target.starts_with(&canon_root) {
                     return Ok(strip_verbatim_prefix(target));
                 }
             }
@@ -110,6 +129,24 @@ impl AuditLogger {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn guard_rejects_relative_roots_and_matches_disk_casing() {
+        assert!(WorkspaceGuard::resolve_allowed("", &[], ".").is_err());
+        assert!(WorkspaceGuard::resolve_allowed(".", &[".".into()], ".").is_err());
+        let tmp = std::env::temp_dir().join(format!("xi-guard-case-{}", uuid::Uuid::new_v4()));
+        let allowed = tmp.join("Project");
+        let variant = tmp.join("project");
+        fs::create_dir_all(&allowed).unwrap();
+        let same_directory = variant.is_dir();
+        fs::create_dir_all(&variant).unwrap();
+        let roots = vec![allowed.to_string_lossy().to_string()];
+        assert_eq!(
+            WorkspaceGuard::resolve_allowed(&variant.to_string_lossy(), &roots, "").is_ok(),
+            same_directory
+        );
+        fs::remove_dir_all(tmp).unwrap();
+    }
 
     #[test]
     fn guard_allows_subdir_and_blocks_outside() {

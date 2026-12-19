@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -13,6 +15,22 @@ import '../../../theme/app_theme.dart';
 
 const _docPreviewChannel = MethodChannel('cn.singzquant.aiquant/doc_preview');
 
+// 电脑上传时可能只提供 application/octet-stream，优先按扩展名匹配阅读器。
+const _officeMimeTypes = {
+  'doc': 'application/msword',
+  'docx':
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'xls': 'application/vnd.ms-excel',
+  'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'ppt': 'application/vnd.ms-powerpoint',
+  'pptx':
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'odt': 'application/vnd.oasis.opendocument.text',
+  'ods': 'application/vnd.oasis.opendocument.spreadsheet',
+  'odp': 'application/vnd.oasis.opendocument.presentation',
+  'rtf': 'application/rtf',
+};
+
 /// 统一打开电脑自动推送过来的文档/图片产物：
 /// - Markdown / 纯文本 / JSON / CSV：App 内精美排版阅读器（支持复制与系统分享）
 /// - HTML：App 内 WebView 直接渲染
@@ -22,16 +40,28 @@ const _docPreviewChannel = MethodChannel('cn.singzquant.aiquant/doc_preview');
 Future<void> openXiArtifact(
   BuildContext context,
   XiState xi,
-  XiAttachment artifact,
-) async {
-  final messenger = ScaffoldMessenger.of(context);
-  final navigator = Navigator.of(context);
-
+  XiAttachment artifact, {
+  bool Function()? isCurrent,
+}) async {
+  if (!context.mounted || isCurrent?.call() == false) return;
   try {
     final file = await xi.downloadArtifactToTempFile(artifact);
-    if (!context.mounted) return;
+    if (!context.mounted || isCurrent?.call() == false) return;
 
+    final navigator = Navigator.of(context);
     final ext = _extOf(artifact.filename);
+    Widget shareButton(String tooltip) => Builder(
+          builder: (buttonContext) => IconButton(
+            tooltip: tooltip,
+            icon: const Icon(Icons.ios_share_rounded),
+            onPressed: () => _shareArtifact(
+              buttonContext,
+              file,
+              artifact.filename,
+              isCurrent: isCurrent,
+            ),
+          ),
+        );
 
     if (_isImageExt(ext) || artifact.isImage) {
       await navigator.push(
@@ -39,6 +69,7 @@ Future<void> openXiArtifact(
           builder: (_) => _XiImageArtifactScreen(
             title: artifact.filename,
             file: file,
+            shareButton: shareButton('分享 / 保存'),
           ),
         ),
       );
@@ -47,13 +78,13 @@ Future<void> openXiArtifact(
 
     if (ext == 'pdf') {
       final bytes = await file.readAsBytes();
-      if (!context.mounted) return;
+      if (!context.mounted || isCurrent?.call() == false) return;
       await navigator.push(
         MaterialPageRoute<void>(
           builder: (_) => _XiPdfArtifactScreen(
             title: artifact.filename,
-            file: file,
             bytes: bytes,
+            shareButton: shareButton('分享 / 导出'),
           ),
         ),
       );
@@ -66,50 +97,112 @@ Future<void> openXiArtifact(
           builder: (_) => _XiHtmlArtifactScreen(
             title: artifact.filename,
             file: file,
+            shareButton: shareButton('分享文档'),
           ),
         ),
       );
       return;
     }
 
+    final declaredMime =
+        artifact.mimeType.split(';').first.trim().toLowerCase();
+    var mimeType = _officeMimeTypes[ext] ??
+        (_officeMimeTypes.containsValue(declaredMime) ? declaredMime : null);
     if (_isTextExt(ext)) {
-      final content = await file.readAsString();
-      if (!context.mounted) return;
-      await navigator.push(
-        MaterialPageRoute<void>(
-          builder: (_) => _XiTextArtifactScreen(
-            title: artifact.filename,
-            file: file,
-            content: content,
-            isMarkdown: ext == 'md' || ext == 'markdown',
+      final bytes = await file.readAsBytes();
+      if (!context.mounted || isCurrent?.call() == false) return;
+      final content = _decodeText(bytes);
+      if (content != null) {
+        await navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => _XiTextArtifactScreen(
+              title: artifact.filename,
+              content: content,
+              isMarkdown: ext == 'md' || ext == 'markdown',
+              shareButton: shareButton('用其他应用打开 / 分享'),
+            ),
           ),
-        ),
-      );
-      return;
+        );
+        return;
+      }
+      // 编码不支持时将原文件交给系统阅读器。
+      mimeType = switch (ext) {
+        'csv' => 'text/csv',
+        'json' => 'application/json',
+        'xml' => 'application/xml',
+        _ => 'text/plain',
+      };
     }
 
-    // Office 文档（.docx / .xlsx / .pptx）及通用二进制：iOS 优先原生 QuickLook 直接预览。
-    if (Platform.isIOS) {
+    if (defaultTargetPlatform == TargetPlatform.iOS ||
+        (defaultTargetPlatform == TargetPlatform.android && mimeType != null)) {
       try {
         final opened = await _docPreviewChannel.invokeMethod<bool>(
           'openFile',
-          {'path': file.path},
+          {'path': file.path, if (mimeType != null) 'mimeType': mimeType},
         );
         if (opened == true) return;
       } catch (_) {
-        // 降级到系统分享/其他 App 打开
+        // 原生预览不可用，降级为分享。
       }
     }
 
-    await Share.shareXFiles(
-      [XFile(file.path, name: artifact.filename)],
-      subject: artifact.filename,
+    if (!context.mounted || isCurrent?.call() == false) return;
+    await _shareArtifact(
+      context,
+      file,
+      artifact.filename,
+      mimeType: mimeType,
+      isCurrent: isCurrent,
     );
   } catch (e) {
-    messenger.showSnackBar(
+    if (!context.mounted || isCurrent?.call() == false) return;
+    ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('打开文档失败：${e.toString().replaceFirst('Exception: ', '')}'),
       ),
+    );
+  }
+}
+
+String? _decodeText(Uint8List bytes) {
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    return null;
+  }
+}
+
+Rect _shareOrigin(BuildContext context) {
+  final viewport = Offset.zero & MediaQuery.sizeOf(context);
+  final box = context.findRenderObject();
+  if (box is RenderBox && box.attached && box.hasSize) {
+    final rect =
+        (box.localToGlobal(Offset.zero) & box.size).intersect(viewport);
+    if (rect.isFinite && !rect.isEmpty && rect != viewport) return rect;
+  }
+  // 降级分享可能只拿到整页上下文，iPad 弹窗仍需屏幕内的非空锚点。
+  return Rect.fromCenter(center: viewport.center, width: 1, height: 1);
+}
+
+Future<void> _shareArtifact(
+  BuildContext context,
+  File file,
+  String title, {
+  String? mimeType,
+  bool Function()? isCurrent,
+}) async {
+  if (!context.mounted || isCurrent?.call() == false) return;
+  try {
+    await Share.shareXFiles(
+      [XFile(file.path, name: title, mimeType: mimeType)],
+      subject: title,
+      sharePositionOrigin: _shareOrigin(context),
+    );
+  } catch (e) {
+    if (!context.mounted || isCurrent?.call() == false) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('分享文档失败：$e')),
     );
   }
 }
@@ -237,13 +330,13 @@ MarkdownStyleSheet buildXiMarkdownStyleSheet(BuildContext context) {
 class _XiTextArtifactScreen extends StatelessWidget {
   const _XiTextArtifactScreen({
     required this.title,
-    required this.file,
+    required this.shareButton,
     required this.content,
     required this.isMarkdown,
   });
 
   final String title;
-  final File file;
+  final Widget shareButton;
   final String content;
   final bool isMarkdown;
 
@@ -264,14 +357,7 @@ class _XiTextArtifactScreen extends StatelessWidget {
               );
             },
           ),
-          IconButton(
-            tooltip: '用其他应用打开 / 分享',
-            icon: const Icon(Icons.ios_share_rounded),
-            onPressed: () => Share.shareXFiles(
-              [XFile(file.path, name: title)],
-              subject: title,
-            ),
-          ),
+          shareButton,
         ],
       ),
       body: SafeArea(
@@ -302,10 +388,12 @@ class _XiHtmlArtifactScreen extends StatefulWidget {
   const _XiHtmlArtifactScreen({
     required this.title,
     required this.file,
+    required this.shareButton,
   });
 
   final String title;
   final File file;
+  final Widget shareButton;
 
   @override
   State<_XiHtmlArtifactScreen> createState() => _XiHtmlArtifactScreenState();
@@ -327,16 +415,7 @@ class _XiHtmlArtifactScreenState extends State<_XiHtmlArtifactScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
-          IconButton(
-            tooltip: '分享文档',
-            icon: const Icon(Icons.ios_share_rounded),
-            onPressed: () => Share.shareXFiles(
-              [XFile(widget.file.path, name: widget.title)],
-              subject: widget.title,
-            ),
-          ),
-        ],
+        actions: [widget.shareButton],
       ),
       body: WebViewWidget(controller: _controller),
     );
@@ -346,12 +425,12 @@ class _XiHtmlArtifactScreenState extends State<_XiHtmlArtifactScreen> {
 class _XiPdfArtifactScreen extends StatelessWidget {
   const _XiPdfArtifactScreen({
     required this.title,
-    required this.file,
+    required this.shareButton,
     required this.bytes,
   });
 
   final String title;
-  final File file;
+  final Widget shareButton;
   final Uint8List bytes;
 
   @override
@@ -359,19 +438,11 @@ class _XiPdfArtifactScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
-          IconButton(
-            tooltip: '分享 / 导出',
-            icon: const Icon(Icons.ios_share_rounded),
-            onPressed: () => Share.shareXFiles(
-              [XFile(file.path, name: title)],
-              subject: title,
-            ),
-          ),
-        ],
+        actions: [shareButton],
       ),
       body: PdfPreview(
         build: (_) async => bytes,
+        allowSharing: false,
         canChangeOrientation: false,
         canChangePageFormat: false,
         canDebug: false,
@@ -385,10 +456,12 @@ class _XiImageArtifactScreen extends StatelessWidget {
   const _XiImageArtifactScreen({
     required this.title,
     required this.file,
+    required this.shareButton,
   });
 
   final String title;
   final File file;
+  final Widget shareButton;
 
   @override
   Widget build(BuildContext context) {
@@ -398,16 +471,7 @@ class _XiImageArtifactScreen extends StatelessWidget {
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
-          IconButton(
-            tooltip: '分享 / 保存',
-            icon: const Icon(Icons.ios_share_rounded),
-            onPressed: () => Share.shareXFiles(
-              [XFile(file.path, name: title)],
-              subject: title,
-            ),
-          ),
-        ],
+        actions: [shareButton],
       ),
       body: Center(
         child: InteractiveViewer(

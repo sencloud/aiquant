@@ -147,20 +147,28 @@ class XiAttachment {
     required this.filename,
     required this.mimeType,
     required this.sizeBytes,
+    this.deliveryError = '',
+    this.retryId = '',
   });
 
   final String fileId;
   final String filename;
   final String mimeType;
   final int sizeBytes;
+  final String deliveryError;
+  final String retryId;
 
   bool get isImage => mimeType.startsWith('image/');
+  bool get failed => fileId.isEmpty || deliveryError.isNotEmpty;
+  bool get canRetry => failed && retryId.isNotEmpty;
 
   factory XiAttachment.fromJson(Map<String, dynamic> j) => XiAttachment(
         fileId: (j['file_id'] ?? j['id'] ?? '').toString(),
         filename: (j['filename'] ?? 'file').toString(),
         mimeType: (j['mime_type'] ?? 'application/octet-stream').toString(),
         sizeBytes: (j['size_bytes'] as num?)?.toInt() ?? 0,
+        deliveryError: (j['delivery_error'] ?? '').toString().trim(),
+        retryId: (j['retry_id'] ?? '').toString().trim(),
       );
 }
 
@@ -180,6 +188,9 @@ class XiEvent {
   final String kind;
   final Map<String, dynamic> data;
   final int createdAt;
+
+  bool get isTerminal =>
+      kind == 'task_done' || kind == 'task_error' || kind == 'task_cancelled';
 
   factory XiEvent.fromJson(Map<String, dynamic> j) {
     final rawData = j['data'];
@@ -269,7 +280,10 @@ class XiTaskTurn {
 
 /// 纯函数事件流归约器：把原始事件列表折叠为有序的 [XiTaskTurn] 列表。
 class XiTimelineProjector {
-  static List<XiTaskTurn> project(List<XiEvent> events) {
+  static List<XiTaskTurn> project(
+    List<XiEvent> events, {
+    Set<String> locallyStopped = const {},
+  }) {
     final builders = <String, _TurnBuilder>{};
     final order = <String>[];
 
@@ -283,6 +297,8 @@ class XiTimelineProjector {
     for (final ev in events) {
       if (ev.taskId.isEmpty) continue;
       final b = ensure(ev.taskId);
+      // 终态不可被迟到的工具/文本或另一终态覆盖；产物可能稍后才送达。
+      if (b.status != XiTurnStatus.running && ev.kind != 'artifact') continue;
       switch (ev.kind) {
         case 'user_msg':
           b.userText = (ev.data['text'] ?? '').toString();
@@ -301,10 +317,12 @@ class XiTimelineProjector {
           break;
         case 'text_delta':
           final t = (ev.data['text'] ?? '').toString();
+          if (ev.data['replace'] == true) b.reply.clear();
           if (t.isNotEmpty) b.reply.write(t);
           break;
         case 'tool_start':
-          final cid = (ev.data['call_id'] ?? 'tool_${b.tools.length}').toString();
+          final cid =
+              (ev.data['call_id'] ?? 'tool_${b.tools.length}').toString();
           final name = (ev.data['name'] ?? '执行工具').toString();
           final detail = (ev.data['detail'] ?? '').toString();
           b.tools.add(XiToolStep(
@@ -355,7 +373,10 @@ class XiTimelineProjector {
       }
     }
 
-    return [for (final id in order) builders[id]!.build()];
+    return [
+      for (final id in order)
+        builders[id]!.build(locallyStopped: locallyStopped.contains(id)),
+    ];
   }
 }
 
@@ -374,19 +395,36 @@ class _TurnBuilder {
   String? errorMessage;
   int? durationMs;
 
-  XiTaskTurn build() => XiTaskTurn(
-        taskId: taskId,
-        userText: userText,
-        mode: mode,
-        attachments: attachments,
-        thinking: thinking.toString(),
-        tools: List.unmodifiable(tools),
-        replyText: reply.toString(),
-        artifacts: List.unmodifiable(artifacts),
-        status: status,
-        errorMessage: errorMessage,
-        durationMs: durationMs,
-      );
+  XiTaskTurn build({required bool locallyStopped}) {
+    if (locallyStopped && status == XiTurnStatus.running) {
+      status = XiTurnStatus.cancelled;
+      errorMessage = '已停止';
+    }
+    if (status != XiTurnStatus.running) {
+      for (var i = 0; i < tools.length; i++) {
+        if (!tools[i].done) {
+          tools[i] = tools[i].copyWith(
+            done: true,
+            ok: false,
+            summary: status == XiTurnStatus.cancelled ? '已停止' : '未返回结果',
+          );
+        }
+      }
+    }
+    return XiTaskTurn(
+      taskId: taskId,
+      userText: userText,
+      mode: mode,
+      attachments: attachments,
+      thinking: thinking.toString(),
+      tools: List.unmodifiable(tools),
+      replyText: reply.toString(),
+      artifacts: List.unmodifiable(artifacts),
+      status: status,
+      errorMessage: errorMessage,
+      durationMs: durationMs,
+    );
+  }
 }
 
 class XiDirListing {

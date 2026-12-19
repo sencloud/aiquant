@@ -55,6 +55,7 @@ export interface ModelOption {
 
 export interface CursorUpdateResult {
   updated: boolean;
+  up_to_date: boolean;
   before_version: string;
   after_version: string;
   output: string;

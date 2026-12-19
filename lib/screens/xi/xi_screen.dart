@@ -27,18 +27,22 @@ class XiScreen extends StatefulWidget {
 
 class _XiScreenState extends State<XiScreen> {
   final TextEditingController _input = TextEditingController();
+  final FocusNode _inputFocus = FocusNode(debugLabel: 'xi-composer');
   final ScrollController _scroll = ScrollController();
   final ImagePicker _picker = ImagePicker();
   final List<XiAttachment> _pendingFiles = [];
 
-  bool _loadedForSignedIn = false;
+  late final AuthState _auth;
+  late final XiState _xi;
+  String? _account;
+  String? _sessionId;
+  late int _generation;
   bool _capturingScreen = false;
   bool _uploading = false;
-  bool _stopping = false;
   int _lastTurnCount = 0;
 
   void _dismissKeyboard() {
-    FocusManager.instance.primaryFocus?.unfocus();
+    _inputFocus.unfocus();
   }
 
   static const _quickPrompts = <String>[
@@ -51,6 +55,13 @@ class _XiScreenState extends State<XiScreen> {
   void initState() {
     super.initState();
     _input.addListener(_onInputChanged);
+    _inputFocus.addListener(_onInputChanged);
+    _auth = context.read<AuthState>()..addListener(_authChanged);
+    _xi = context.read<XiState>()..addListener(_viewChanged);
+    _account = _auth.currentUser?.uuid;
+    _sessionId = _xi.activeSession?.id;
+    _generation = _xi.generation;
+    _scheduleRefresh();
   }
 
   void _onInputChanged() {
@@ -59,29 +70,66 @@ class _XiScreenState extends State<XiScreen> {
 
   @override
   void dispose() {
+    _auth.removeListener(_authChanged);
+    _xi.removeListener(_viewChanged);
+    _inputFocus.removeListener(_onInputChanged);
+    _inputFocus.dispose();
     _input.removeListener(_onInputChanged);
     _input.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  void _syncAuthLifecycle(AuthState auth, XiState xi) {
-    if (auth.isAuthenticated && !_loadedForSignedIn) {
-      _loadedForSignedIn = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(xi.refreshAll());
-      });
-    } else if (!auth.isAuthenticated && _loadedForSignedIn) {
-      _loadedForSignedIn = false;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) xi.resetOnLogout();
-      });
+  bool _isCurrent(int generation) =>
+      mounted &&
+      _xi.isCurrent(generation) &&
+      _auth.isAuthenticated &&
+      _auth.currentUser?.uuid == _account;
+
+  void _showError(int generation, Object error, [String prefix = '']) {
+    if (!_isCurrent(generation)) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+          content: Text(
+              '$prefix${error.toString().replaceFirst('Exception: ', '')}')),
+    );
+  }
+
+  void _scheduleRefresh() {
+    final generation = _xi.generation;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_isCurrent(generation)) unawaited(_xi.refreshAll());
+    });
+  }
+
+  void _authChanged() {
+    final next = _auth.currentUser?.uuid;
+    if (_account == next) return;
+    _account = next;
+    _input.clear();
+    _pendingFiles.clear();
+    _xi.resetOnLogout();
+    _scheduleRefresh();
+  }
+
+  void _viewChanged() {
+    if (_generation == _xi.generation) return;
+    _generation = _xi.generation;
+    _dismissKeyboard();
+    _capturingScreen = _uploading = false;
+    _lastTurnCount = 0;
+    final next = _xi.activeSession?.id;
+    if (next != _sessionId) {
+      _input.clear();
+      _pendingFiles.clear();
+      _sessionId = next;
     }
   }
 
   void _scrollToBottom() {
+    final generation = _xi.generation;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scroll.hasClients) return;
+      if (!_isCurrent(generation) || !_scroll.hasClients) return;
       _scroll.animateTo(
         _scroll.position.maxScrollExtent,
         duration: const Duration(milliseconds: 220),
@@ -91,93 +139,91 @@ class _XiScreenState extends State<XiScreen> {
   }
 
   Future<void> _send({String? preset, XiExecMode? overrideMode}) async {
+    final generation = _xi.generation;
+    if (!_isCurrent(generation) || !_xi.canSend || _uploading) return;
+    final draft = _input.text;
     final text = (preset ?? _input.text).trim();
     if (text.isEmpty && _pendingFiles.isEmpty) return;
     _dismissKeyboard();
 
-    final xi = context.read<XiState>();
     final fileIds = _pendingFiles.map((e) => e.fileId).toList();
-    if (preset == null) _input.clear();
-    setState(() => _pendingFiles.clear());
 
     try {
-      await xi.sendPrompt(
+      await _xi.sendPrompt(
         text,
         overrideMode: overrideMode,
         fileIds: fileIds,
       );
+      if (!_isCurrent(generation)) return;
+      if (preset == null && _input.text == draft) _input.clear();
+      setState(() => _pendingFiles.clear());
       _scrollToBottom();
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-      );
+      _showError(generation, e);
     }
   }
 
-  Future<void> _stopTask() async {
-    if (_stopping) return;
+  Future<void> _stopTask(int generation, String taskId) async {
+    if (!_isCurrent(generation) || _xi.stopping) return;
     _dismissKeyboard();
-    setState(() => _stopping = true);
     try {
-      await context.read<XiState>().stopActiveTask();
+      await _xi.stopActiveTask(expectedTaskId: taskId);
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('停止任务失败：${e.toString().replaceFirst('Exception: ', '')}'),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _stopping = false);
+      _showError(generation, e, '停止任务失败：');
     }
   }
 
   Future<void> _pickImage() async {
-    final picked = await _picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-    );
-    if (picked == null || !mounted) return;
+    var generation = _xi.generation;
+    if (_uploading || !_isCurrent(generation) || !_xi.canSend) return;
+    _dismissKeyboard();
     setState(() => _uploading = true);
     try {
-      final bytes = await picked.readAsBytes();
-      if (!mounted) return;
-      final att = await context
-          .read<XiState>()
-          .uploadAttachment(picked.name, bytes);
-      if (mounted) setState(() => _pendingFiles.add(att));
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('上传图片失败：$e')),
+      if (_xi.activeSession == null) {
+        final created = await _xi.createNewSession();
+        if (!mounted || created == null || created.id != _xi.activeSession?.id) {
+          return;
+        }
+        generation = _xi.generation;
+        setState(() => _uploading = true);
+      }
+      final picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
       );
+      if (picked == null || !_isCurrent(generation)) return;
+      final bytes = await picked.readAsBytes();
+      if (!_isCurrent(generation)) return;
+      final att = await _xi.uploadAttachment(picked.name, bytes);
+      if (_isCurrent(generation)) setState(() => _pendingFiles.add(att));
+    } catch (e) {
+      _showError(generation, e, '上传图片失败：');
     } finally {
-      if (mounted) setState(() => _uploading = false);
+      if (_isCurrent(generation)) setState(() => _uploading = false);
     }
   }
 
   Future<void> _captureScreen() async {
-    if (_capturingScreen) return;
+    final generation = _xi.generation;
+    if (_capturingScreen || !_isCurrent(generation)) return;
+    _dismissKeyboard();
     setState(() => _capturingScreen = true);
     try {
-      final bytes = await context.read<XiState>().captureRemoteScreenshot();
-      if (!mounted) return;
+      final bytes = await _xi.captureRemoteScreenshot();
+      if (!mounted || !_isCurrent(generation)) return;
       await showDialog<void>(
         context: context,
         builder: (_) => _ScreenshotPreviewDialog(bytes: bytes),
       );
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('截屏失败：${e.toString().replaceFirst('Exception: ', '')}')),
-      );
+      _showError(generation, e, '截屏失败：');
     } finally {
-      if (mounted) setState(() => _capturingScreen = false);
+      if (_isCurrent(generation)) setState(() => _capturingScreen = false);
     }
   }
 
   Future<void> _pickWorkspace(XiState xi) async {
+    final generation = xi.generation;
     final machine = xi.activeMachine;
     final session = xi.activeSession;
     if (machine == null || session == null) return;
@@ -186,12 +232,13 @@ class _XiScreenState extends State<XiScreen> {
       machine: machine,
       currentPath: session.workspacePath,
     );
-    if (selected != null && selected.isNotEmpty && mounted) {
+    if (selected != null && selected.isNotEmpty && _isCurrent(generation)) {
       await xi.updateActiveConfig(workspacePath: selected);
     }
   }
 
   Future<void> _pickMode(XiState xi) async {
+    final generation = xi.generation;
     final session = xi.activeSession;
     if (session == null) return;
     final chosen = await showModalBottomSheet<XiExecMode>(
@@ -236,8 +283,18 @@ class _XiScreenState extends State<XiScreen> {
         ),
       ),
     );
-    if (chosen != null && mounted) {
+    if (chosen != null && _isCurrent(generation)) {
       await xi.updateActiveConfig(mode: chosen);
+    }
+  }
+
+  Future<void> _retryArtifact(
+      int generation, String taskId, XiAttachment att) async {
+    if (!_isCurrent(generation)) return;
+    try {
+      await _xi.retryArtifact(taskId, att);
+    } catch (e) {
+      _showError(generation, e, '文件重传失败：');
     }
   }
 
@@ -245,7 +302,8 @@ class _XiScreenState extends State<XiScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthState>();
     final xi = context.watch<XiState>();
-    _syncAuthLifecycle(auth, xi);
+    final generation = xi.generation;
+    final canSend = xi.canSend && !_uploading;
 
     if (!auth.isAuthenticated) {
       return _XiOnboardingView(
@@ -284,205 +342,225 @@ class _XiScreenState extends State<XiScreen> {
       behavior: HitTestBehavior.translucent,
       onTap: _dismissKeyboard,
       child: Scaffold(
-      key: const ValueKey('xi-screen'),
-      backgroundColor: AppColors.bgBase,
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: '会话与电脑',
-          icon: const Icon(Icons.menu_rounded),
-          onPressed: () => showXiSessionSheet(context),
-        ),
-        title: Column(
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: (machine?.online ?? false)
-                        ? AppColors.negative
-                        : AppColors.textTertiary,
+        key: const ValueKey('xi-screen'),
+        backgroundColor: AppColors.bgBase,
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: '会话与电脑',
+            icon: const Icon(Icons.menu_rounded),
+            onPressed: () => showXiSessionSheet(context),
+          ),
+          title: Column(
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: (machine?.online ?? false)
+                          ? AppColors.negative
+                          : AppColors.textTertiary,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    machine?.name ?? '嘻',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppType.title,
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      machine?.name ?? '嘻',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.title,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
+              Text(
+                (machine?.online ?? false)
+                    ? (machine!.paused ? '已暂停接单' : '在线 · Cursor 就绪')
+                    : '电脑离线',
+                style: AppType.micro.copyWith(color: AppColors.textSecondary),
+              ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              tooltip: '看一眼电脑屏幕',
+              icon: _capturingScreen
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.screenshot_monitor_rounded),
+              onPressed: (machine?.online ?? false) ? _captureScreen : null,
             ),
-            Text(
-              (machine?.online ?? false)
-                  ? (machine!.paused ? '已暂停接单' : '在线 · Cursor 就绪')
-                  : '电脑离线',
-              style: AppType.micro.copyWith(color: AppColors.textSecondary),
+            IconButton(
+              tooltip: '刷新状态',
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: xi.loading ? null : () => xi.refreshAll(),
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            tooltip: '看一眼电脑屏幕',
-            icon: _capturingScreen
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.screenshot_monitor_rounded),
-            onPressed: (machine?.online ?? false) ? _captureScreen : null,
-          ),
-          IconButton(
-            tooltip: '刷新状态',
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: () => xi.refreshAll(),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // 顶部操控胶囊条：工作目录 + 执行模式
-          Container(
-            color: AppColors.bgSurface,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.md,
-              vertical: AppSpace.sm,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: InkWell(
+        body: Column(
+          children: [
+            // 顶部操控胶囊条：工作目录 + 执行模式
+            Container(
+              color: AppColors.bgSurface,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.md,
+                vertical: AppSpace.sm,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                      onTap: () => _pickWorkspace(xi),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.bgRaised,
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.folder_open_rounded,
+                              size: 15,
+                              color: AppColors.brand,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                _shortPath(session?.workspacePath ?? ''),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppType.micro.copyWith(
+                                  color: AppColors.textPrimary,
+                                  fontFamilyFallback: AppType.numericFallback,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 16,
+                              color: AppColors.textTertiary,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  InkWell(
                     borderRadius: BorderRadius.circular(AppRadius.pill),
-                    onTap: () => _pickWorkspace(xi),
+                    onTap: () => _pickMode(xi),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.bgRaised,
+                        color: AppColors.brandSoft,
                         borderRadius: BorderRadius.circular(AppRadius.pill),
                       ),
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            Icons.folder_open_rounded,
-                            size: 15,
+                            Icons.bolt_rounded,
+                            size: 14,
                             color: AppColors.brand,
                           ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              _shortPath(session?.workspacePath ?? ''),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppType.micro.copyWith(
-                                color: AppColors.textPrimary,
-                                fontFamilyFallback: AppType.numericFallback,
-                              ),
+                          const SizedBox(width: 4),
+                          Text(
+                            session?.mode.label ?? XiExecMode.agent.label,
+                            style: AppType.micro.copyWith(
+                              color: AppColors.brandDeep,
+                              fontWeight: FontWeight.w600,
                             ),
-                          ),
-                          Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 16,
-                            color: AppColors.textTertiary,
                           ),
                         ],
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: AppSpace.sm),
-                InkWell(
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  onTap: () => _pickMode(xi),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.brandSoft,
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.bolt_rounded,
-                          size: 14,
-                          color: AppColors.brand,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          session?.mode.label ?? XiExecMode.agent.label,
-                          style: AppType.micro.copyWith(
-                            color: AppColors.brandDeep,
-                            fontWeight: FontWeight.w600,
+                ],
+              ),
+            ),
+            Divider(height: 0.5, color: AppColors.borderDim),
+            // 对话与执行流
+            Expanded(
+              child: turns.isEmpty
+                  ? _EmptyCommandCenter(
+                      machineName: machine?.name ?? '电脑',
+                      onTapQuick: canSend
+                          ? (p) {
+                              if (_isCurrent(generation)) _send(preset: p);
+                            }
+                          : null,
+                      prompts: _quickPrompts,
+                    )
+                  : ListView.builder(
+                      controller: _scroll,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.all(AppSpace.md),
+                      itemCount: turns.length,
+                      itemBuilder: (_, i) {
+                        final turn = turns[i];
+                        return XiTurnCard(
+                          key: ValueKey((generation, turn.taskId)),
+                          turn: turn,
+                          onOpenArtifact: (att) => openXiArtifact(
+                            context,
+                            xi,
+                            att,
+                            isCurrent: () =>
+                                _isCurrent(generation) &&
+                                xi.activeSession?.id == session?.id,
                           ),
-                        ),
-                      ],
+                          onRetryArtifact: (att) =>
+                              _retryArtifact(generation, turn.taskId, att),
+                          onApprovePlan: turn.canExecutePlan && canSend
+                              ? () {
+                                  if (!_isCurrent(generation)) return;
+                                  _send(
+                                    preset: '按上面确认的方案开始执行并验证结果。',
+                                    overrideMode: XiExecMode.agent,
+                                  );
+                                }
+                              : null,
+                        );
+                      },
                     ),
-                  ),
-                ),
-              ],
             ),
-          ),
-          Divider(height: 0.5, color: AppColors.borderDim),
-          // 对话与执行流
-          Expanded(
-            child: turns.isEmpty
-                ? _EmptyCommandCenter(
-                    machineName: machine?.name ?? '电脑',
-                    onTapQuick: (p) => _send(preset: p),
-                    prompts: _quickPrompts,
-                  )
-                : ListView.builder(
-                    controller: _scroll,
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.all(AppSpace.md),
-                    itemCount: turns.length,
-                    itemBuilder: (_, i) {
-                      final turn = turns[i];
-                      return XiTurnCard(
-                        turn: turn,
-                        onOpenArtifact: (att) =>
-                            openXiArtifact(context, xi, att),
-                        onApprovePlan: turn.canExecutePlan
-                            ? () => _send(
-                                  preset: '按上面确认的方案开始执行并验证结果。',
-                                  overrideMode: XiExecMode.agent,
-                                )
-                            : null,
-                      );
-                    },
-                  ),
-          ),
-          // 底部输入与附件栏
-          _ComposerBar(
-            controller: _input,
-            running: xi.activeRunning,
-            sending: xi.sending,
-            stopping: _stopping,
-            uploading: _uploading,
-            pendingFiles: _pendingFiles,
-            onRemoveFile: (id) => setState(
-              () => _pendingFiles.removeWhere((f) => f.fileId == id),
+            // 底部输入与附件栏
+            _ComposerBar(
+              controller: _input,
+              focusNode: _inputFocus,
+              canSend: canSend,
+              running: xi.activeRunning,
+              sending: xi.sending,
+              stopping: xi.stopping,
+              uploading: _uploading || xi.uploading,
+              pendingFiles: _pendingFiles,
+              onRemoveFile: (id) => setState(
+                () => _pendingFiles.removeWhere((f) => f.fileId == id),
+              ),
+              onPickImage: _pickImage,
+              onDismissKeyboard: _dismissKeyboard,
+              onSend: () {
+                if (_isCurrent(generation)) _send();
+              },
+              onStop: () => _stopTask(generation, session?.activeTaskId ?? ''),
             ),
-            onPickImage: _pickImage,
-            onDismissKeyboard: _dismissKeyboard,
-            onSend: () => _send(),
-            onStop: _stopTask,
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }
@@ -583,7 +661,7 @@ class _EmptyCommandCenter extends StatelessWidget {
 
   final String machineName;
   final List<String> prompts;
-  final ValueChanged<String> onTapQuick;
+  final ValueChanged<String>? onTapQuick;
 
   @override
   Widget build(BuildContext context) {
@@ -627,7 +705,7 @@ class _EmptyCommandCenter extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: AppSpace.sm),
             child: InkWell(
               borderRadius: BorderRadius.circular(AppRadius.lg),
-              onTap: () => onTapQuick(p),
+              onTap: onTapQuick == null ? null : () => onTapQuick!(p),
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpace.md,
@@ -659,6 +737,8 @@ class _EmptyCommandCenter extends StatelessWidget {
 class _ComposerBar extends StatelessWidget {
   const _ComposerBar({
     required this.controller,
+    required this.focusNode,
+    required this.canSend,
     required this.running,
     required this.sending,
     required this.stopping,
@@ -672,6 +752,8 @@ class _ComposerBar extends StatelessWidget {
   });
 
   final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool canSend;
   final bool running;
   final bool sending;
   final bool stopping;
@@ -685,8 +767,9 @@ class _ComposerBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasText = controller.text.trim().isNotEmpty || pendingFiles.isNotEmpty;
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final hasText =
+        controller.text.trim().isNotEmpty || pendingFiles.isNotEmpty;
+    final keyboardVisible = focusNode.hasFocus;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: AppColors.bgSurface,
@@ -715,7 +798,8 @@ class _ComposerBar extends StatelessWidget {
                       for (final f in pendingFiles)
                         Chip(
                           label: Text(f.filename),
-                          onDeleted: () => onRemoveFile(f.fileId),
+                          onDeleted:
+                              sending ? null : () => onRemoveFile(f.fileId),
                         ),
                     ],
                   ),
@@ -745,17 +829,19 @@ class _ComposerBar extends StatelessWidget {
                               Icons.image_outlined,
                               color: AppColors.textSecondary,
                             ),
-                      onPressed: (running || uploading) ? null : onPickImage,
+                      onPressed: canSend ? onPickImage : null,
                     ),
                   Expanded(
                     child: TextField(
                       key: const ValueKey('xi-composer-input'),
                       controller: controller,
+                      focusNode: focusNode,
+                      onTapOutside: (_) => onDismissKeyboard(),
                       minLines: 1,
                       maxLines: 4,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) {
-                        if (!running && hasText) onSend();
+                        if (canSend) onSend();
                       },
                       decoration: const InputDecoration(
                         hintText: '告诉电脑上的 Cursor 要做什么…',
@@ -800,7 +886,7 @@ class _ComposerBar extends StatelessWidget {
                           vertical: 10,
                         ),
                       ),
-                      onPressed: (hasText && !sending) ? onSend : null,
+                      onPressed: hasText && canSend ? onSend : null,
                       child: sending
                           ? const SizedBox(
                               width: 16,

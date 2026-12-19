@@ -1,6 +1,8 @@
 //! WebSocket 长连接客户端：负责与云端 Go Hub 建立持久通道、指数退避重连、
 //! 心跳保活，并将云端下发的 `run_task` / `cancel_task` / `rpc_call` 派发给本地引擎。
 
+mod delivery;
+use delivery::Delivery;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,6 +16,7 @@ use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::header::AUTHORIZATION;
 use tokio_tungstenite::tungstenite::Message;
+use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
 use crate::config::DesktopConfig;
@@ -28,7 +31,9 @@ use crate::state::{ActiveTaskInfo, AppState, ConnectionStatus};
 
 /// 通过 mpsc 通道把 Runner 的事件推送给 WebSocket 写协程（解耦 IO 与执行逻辑）。
 struct WsEventSink {
-    tx: mpsc::UnboundedSender<WsFrame>,
+    delivery: Arc<Delivery>,
+    task_id: String,
+    cancel: CancellationToken,
     state: Arc<AppState>,
 }
 
@@ -40,21 +45,29 @@ impl EventSink for WsEventSink {
             id: String::new(),
             payload: serde_json::to_value(SessionBoundPayload {
                 session_id: session_id.to_string(),
+                task_id: self.task_id.clone(),
                 engine_chat_id: engine_chat_id.to_string(),
             })
             .ok(),
         };
-        let _ = self.tx.send(frame);
+        self.delivery.bind(frame);
     }
 
     async fn emit(&self, session_id: &str, task_id: &str, kind: EventKind, data: Value) {
         if kind == EventKind::ToolStart {
             let name = data.get("name").and_then(Value::as_str).unwrap_or("工具");
             let detail = data.get("detail").and_then(Value::as_str).unwrap_or("");
-            self.state
-                .push_activity("info", format!("执行工具: {name}"), detail, Some(task_id.into()));
+            self.state.push_activity(
+                "info",
+                format!("执行工具: {name}"),
+                detail,
+                Some(task_id.into()),
+            );
         } else if kind == EventKind::TaskError {
-            let msg = data.get("message").and_then(Value::as_str).unwrap_or("执行失败");
+            let msg = data
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("执行失败");
             self.state
                 .push_activity("error", "任务执行失败", msg, Some(task_id.into()));
         } else if kind == EventKind::TaskDone {
@@ -62,9 +75,13 @@ impl EventSink for WsEventSink {
                 .push_activity("task", "任务已完成", session_id, Some(task_id.into()));
         }
 
+        let terminal = matches!(
+            kind,
+            EventKind::TaskDone | EventKind::TaskError | EventKind::TaskCancelled
+        );
         let frame = WsFrame {
             frame_type: FrameType::TaskEvent,
-            id: String::new(),
+            id: uuid::Uuid::new_v4().to_string(),
             payload: serde_json::to_value(TaskEventPayload {
                 session_id: session_id.to_string(),
                 task_id: task_id.to_string(),
@@ -73,116 +90,49 @@ impl EventSink for WsEventSink {
             })
             .ok(),
         };
-        let _ = self.tx.send(frame);
+        self.delivery.enqueue(frame, terminal, &self.cancel).await;
     }
 
     async fn on_artifact_file(&self, session_id: &str, task_id: &str, path: &Path) {
-        let cfg = self.state.config();
-        let Some(token) = cfg.machine_token.as_deref() else {
-            return;
-        };
-        let Some(parent) = path.parent() else {
-            return;
-        };
-        // 安全校验：产物文件必须在工作区白名单目录树内
-        if WorkspaceGuard::resolve_allowed(
-            &parent.display().to_string(),
-            &cfg.workspaces,
-            &cfg.default_cwd,
-        )
-        .is_err()
-        {
-            return;
-        }
-        let Ok(bytes) = tokio::fs::read(path).await else {
-            return;
-        };
-        if bytes.is_empty() || bytes.len() > 20 * 1024 * 1024 {
-            return;
-        }
-        let filename = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("artifact.bin")
-            .to_string();
-        let mime = guess_mime_type(path);
-        let url = format!("{}/v1/xi/desktop/files", cfg.normalized_server_url());
-        let Ok(part) = reqwest::multipart::Part::bytes(bytes)
-            .file_name(filename.clone())
-            .mime_str(mime)
-        else {
-            return;
-        };
-        let form = reqwest::multipart::Form::new()
-            .text("session_id", session_id.to_string())
-            .part("file", part);
-
-        let Ok(resp) = self
-            .state
-            .http
-            .post(&url)
-            .bearer_auth(token)
-            .multipart(form)
-            .send()
-            .await
-        else {
-            return;
-        };
-        if !resp.status().is_success() {
-            return;
-        }
-        let Ok(body) = resp.json::<Value>().await else {
-            return;
-        };
-        let file = body.get("file").unwrap_or(&body);
-        let file_id = file
-            .get("id")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        if file_id.is_empty() {
-            return;
-        }
-        let size_bytes = file.get("size_bytes").and_then(Value::as_i64).unwrap_or(0);
-        let final_name = file
-            .get("filename")
-            .and_then(Value::as_str)
-            .unwrap_or(&filename)
-            .to_string();
-        let final_mime = file
-            .get("mime_type")
-            .and_then(Value::as_str)
-            .unwrap_or(mime)
-            .to_string();
-
+        let file = self
+            .delivery
+            .deliver(&self.state, session_id, task_id, path)
+            .await;
+        let failed = file.get("delivery_error").is_some();
         self.state.push_activity(
-            "task",
-            format!("已推送文档到手机: {final_name}"),
+            if failed { "warn" } else { "task" },
+            if failed {
+                "文档未送达"
+            } else {
+                "文档已上传"
+            },
             path.display().to_string(),
             Some(task_id.to_string()),
         );
-        self.emit(
-            session_id,
-            task_id,
-            EventKind::Artifact,
-            json!({
-                "file_id": file_id,
-                "filename": final_name,
-                "mime_type": final_mime,
-                "size_bytes": size_bytes,
-                "local_path": path.display().to_string(),
-            }),
-        )
-        .await;
+        self.emit(session_id, task_id, EventKind::Artifact, file)
+            .await;
     }
 }
 
 /// 后台常驻循环：未配对时挂起等待通知；已配对则持续维持 WSS 长连接。
 pub async fn run_forever(state: Arc<AppState>) {
     let mut backoff_secs = 2u64;
+    let mut delivery = Arc::new(Delivery::default());
+    let mut pairing = None;
 
     loop {
         let cfg = state.config();
+        let next = cfg
+            .machine_id
+            .clone()
+            .map(|id| (id, cfg.normalized_server_url()));
+        if next != pairing {
+            for task in state.task_refs() {
+                state.cancel_task(&task.task_id);
+            }
+            delivery = Arc::new(Delivery::default());
+            pairing = next;
+        }
         if !cfg.is_paired() {
             state.set_status(ConnectionStatus::Unpaired, "等待与手机 App 配对");
             state.reconnect_notify.notified().await;
@@ -191,7 +141,7 @@ pub async fn run_forever(state: Arc<AppState>) {
         }
 
         state.set_status(ConnectionStatus::Connecting, "正在连接云端中继…");
-        match connect_and_serve(state.clone(), cfg).await {
+        match connect_and_serve(state.clone(), cfg, delivery.clone()).await {
             Ok(()) => {
                 backoff_secs = 2;
             }
@@ -213,7 +163,11 @@ pub async fn run_forever(state: Arc<AppState>) {
     }
 }
 
-async fn connect_and_serve(state: Arc<AppState>, cfg: DesktopConfig) -> Result<()> {
+async fn connect_and_serve(
+    state: Arc<AppState>,
+    cfg: DesktopConfig,
+    delivery: Arc<Delivery>,
+) -> Result<()> {
     let token = cfg
         .machine_token
         .as_deref()
@@ -224,24 +178,43 @@ async fn connect_and_serve(state: Arc<AppState>, cfg: DesktopConfig) -> Result<(
     req.headers_mut()
         .insert(AUTHORIZATION, format!("Bearer {token}").parse()?);
 
-    let (ws_stream, _) = tokio_tungstenite::connect_async(req).await?;
+    let (ws_stream, _) = tokio::time::timeout(
+        Duration::from_secs(20),
+        tokio_tungstenite::connect_async(req),
+    )
+    .await??;
     info!("connected to xi relay: {}", cfg.normalized_server_url());
     state.set_status(ConnectionStatus::Online, "已连接，随时响应手机指令");
-    state.push_activity("info", "已连接到云端中继", cfg.normalized_server_url(), None);
+    state.push_activity(
+        "info",
+        "已连接到云端中继",
+        cfg.normalized_server_url(),
+        None,
+    );
 
     let (mut ws_sink, mut ws_read) = ws_stream.split();
     let (tx, mut rx) = mpsc::unbounded_channel::<WsFrame>();
 
-    // 上线后立即上报 Hello（本机工作区 + 可用模型 + Cursor 版本）。
-    send_hello(&state, &tx).await;
+    delivery.attach(&tx, || state.task_refs());
+    let hello = send_hello(&state, &tx);
+    tokio::pin!(hello);
+    let mut probing = true;
+    let mut refresh_again = false;
 
     // 独立写任务：将内部队列中的帧序列化发送。
-    let writer = tokio::spawn(async move {
+    let mut writer = tokio::spawn(async move {
         while let Some(frame) = rx.recv().await {
             let Ok(raw) = serde_json::to_string(&frame) else {
                 continue;
             };
-            if ws_sink.send(Message::Text(raw.into())).await.is_err() {
+            if !matches!(
+                tokio::time::timeout(
+                    Duration::from_secs(15),
+                    ws_sink.send(Message::Text(raw.into()))
+                )
+                .await,
+                Ok(Ok(()))
+            ) {
                 break;
             }
         }
@@ -251,16 +224,34 @@ async fn connect_and_serve(state: Arc<AppState>, cfg: DesktopConfig) -> Result<(
     heartbeat.tick().await; // 跳过首次立即触发
 
     let reconnect = state.reconnect_notify.clone();
+    let mut last_read = tokio::time::Instant::now();
     loop {
         tokio::select! {
+            _ = &mut writer => anyhow::bail!("中继写连接已断开"),
+            _ = &mut hello, if probing => {
+                probing = refresh_again;
+                refresh_again = false;
+                if probing {
+                    hello.set(send_hello(&state, &tx));
+                }
+            }
             _ = reconnect.notified() => {
-                // 配置变更（如修改工作区/暂停开关）时若仍配对则重新发一次 Hello，若解绑则主动断开。
-                if !state.config().is_paired() {
+                let next = state.config();
+                if next.machine_token != cfg.machine_token || next.ws_url() != cfg.ws_url() {
                     break;
                 }
-                send_hello(&state, &tx).await;
+                if probing {
+                    refresh_again = true;
+                } else {
+                    hello.set(send_hello(&state, &tx));
+                    probing = true;
+                }
             }
             _ = heartbeat.tick() => {
+                if last_read.elapsed() > Duration::from_secs(75) {
+                    writer.abort();
+                    anyhow::bail!("中继心跳超时");
+                }
                 let _ = tx.send(WsFrame {
                     frame_type: FrameType::Ping,
                     id: String::new(),
@@ -268,10 +259,11 @@ async fn connect_and_serve(state: Arc<AppState>, cfg: DesktopConfig) -> Result<(
                 });
             }
             msg = ws_read.next() => {
+                last_read = tokio::time::Instant::now();
                 match msg {
                     Some(Ok(Message::Text(txt))) => {
                         if let Ok(frame) = serde_json::from_str::<WsFrame>(&txt) {
-                            handle_incoming_frame(state.clone(), tx.clone(), frame);
+                            handle_incoming_frame(state.clone(), tx.clone(), delivery.clone(), frame);
                         }
                     }
                     Some(Ok(Message::Close(_))) | None => break,
@@ -290,13 +282,8 @@ async fn connect_and_serve(state: Arc<AppState>, cfg: DesktopConfig) -> Result<(
 }
 
 async fn send_hello(state: &Arc<AppState>, tx: &mpsc::UnboundedSender<WsFrame>) {
+    let (health, models) = tokio::join!(state.cursor_health(), state.cursor_runner.list_models());
     let cfg = state.config();
-    let health = state.cursor_health().await;
-    let mut models = state.cursor_runner.list_models().await;
-    let def_model = cfg.default_model.trim();
-    if !def_model.is_empty() && def_model != "auto" && !models.iter().any(|m| m == def_model) {
-        models.insert(1.min(models.len()), def_model.to_string());
-    }
     let hello = HelloPayload {
         name: cfg.machine_name,
         os: std::env::consts::OS.to_string(),
@@ -317,9 +304,11 @@ async fn send_hello(state: &Arc<AppState>, tx: &mpsc::UnboundedSender<WsFrame>) 
 fn handle_incoming_frame(
     state: Arc<AppState>,
     tx: mpsc::UnboundedSender<WsFrame>,
+    delivery: Arc<Delivery>,
     frame: WsFrame,
 ) {
     match frame.frame_type {
+        FrameType::TaskAck => delivery.ack(&frame.id),
         FrameType::RunTask => {
             let Some(payload) = frame
                 .payload
@@ -327,7 +316,21 @@ fn handle_incoming_frame(
             else {
                 return;
             };
-            tokio::spawn(execute_run_task(state, tx, payload));
+            // 在处理下一帧前登记，避免在 spawn 调度或附件下载期间丢失停止指令。
+            let Some(cancel) = state.register_task(ActiveTaskInfo {
+                task_id: payload.task_id.clone(),
+                session_id: payload.session_id.clone(),
+                workspace: payload.workspace_path.clone(),
+                prompt_preview: payload.prompt.chars().take(48).collect(),
+                started_at: Local::now().format("%H:%M:%S").to_string(),
+            }) else {
+                return;
+            };
+            tokio::spawn(async move {
+                let task_id = payload.task_id.clone();
+                execute_run_task(state.clone(), delivery, payload, cancel).await;
+                state.finish_task(&task_id);
+            });
         }
         FrameType::CancelTask => {
             if let Some(p) = frame
@@ -344,7 +347,7 @@ fn handle_incoming_frame(
             else {
                 return;
             };
-            tokio::spawn(execute_rpc_call(state, tx, call));
+            tokio::spawn(execute_rpc_call(state, tx, delivery, call));
         }
         _ => {}
     }
@@ -352,11 +355,14 @@ fn handle_incoming_frame(
 
 async fn execute_run_task(
     state: Arc<AppState>,
-    tx: mpsc::UnboundedSender<WsFrame>,
+    delivery: Arc<Delivery>,
     mut payload: RunTaskPayload,
+    cancel: CancellationToken,
 ) {
     let sink: Arc<dyn EventSink> = Arc::new(WsEventSink {
-        tx: tx.clone(),
+        delivery,
+        task_id: payload.task_id.clone(),
+        cancel: cancel.clone(),
         state: state.clone(),
     });
     let cfg = state.config();
@@ -410,7 +416,24 @@ async fn execute_run_task(
     };
 
     // 下载手机附件到本地工作区收件箱（.xi-inbox/<task_id>/）
-    let attachment_paths = download_attachments(&state, &cfg, &resolved_cwd, &payload).await;
+    let attachment_paths = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => {
+            sink.emit(&payload.session_id, &payload.task_id, EventKind::TaskCancelled, json!({"reason":"准备阶段已停止"})).await;
+            return;
+        }
+        paths = download_attachments(&state, &cfg, &resolved_cwd, &payload) => paths,
+    };
+    if attachment_paths.len() != payload.attachments.len() {
+        sink.emit(
+            &payload.session_id,
+            &payload.task_id,
+            EventKind::TaskError,
+            json!({"message":"附件下载不完整，未启动任务，请重试"}),
+        )
+        .await;
+        return;
+    }
 
     let preview: String = payload.prompt.chars().take(48).collect();
     state.audit.record(
@@ -432,14 +455,6 @@ async fn execute_run_task(
         Some(payload.task_id.clone()),
     );
 
-    let cancel = state.register_task(ActiveTaskInfo {
-        task_id: payload.task_id.clone(),
-        session_id: payload.session_id.clone(),
-        workspace: resolved_cwd.display().to_string(),
-        prompt_preview: preview,
-        started_at: Local::now().format("%H:%M:%S").to_string(),
-    });
-
     let task_id = payload.task_id.clone();
     let session_id = payload.session_id.clone();
     let ctx = TaskContext {
@@ -458,13 +473,12 @@ async fn execute_run_task(
         )
         .await;
     }
-
-    state.finish_task(&task_id);
 }
 
 async fn execute_rpc_call(
     state: Arc<AppState>,
     tx: mpsc::UnboundedSender<WsFrame>,
+    delivery: Arc<Delivery>,
     call: RpcCallPayload,
 ) {
     let cfg = state.config();
@@ -477,11 +491,17 @@ async fn execute_rpc_call(
         http: state.http.clone(),
     };
 
-    let res = match state
-        .rpc
-        .dispatch(&rpc_ctx, &call.method, call.params)
-        .await
-    {
+    let outcome = if call.method == "retry_artifact" {
+        delivery
+            .retry(&state, call.params.unwrap_or(Value::Null))
+            .await
+    } else {
+        state
+            .rpc
+            .dispatch(&rpc_ctx, &call.method, call.params)
+            .await
+    };
+    let res = match outcome {
         Ok(val) => RpcResultPayload {
             call_id: call.call_id.clone(),
             ok: true,

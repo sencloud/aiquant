@@ -57,8 +57,19 @@ abstract class XiGateway {
   Future<Uint8List> downloadFileBytes(String fileId);
 }
 
+// 独立的可选能力，保留旧网关的 void cancelTask 和字节下载接口。
+typedef XiCancelResult = ({XiEvent? event, bool? cancelSent});
+
+abstract interface class XiCancelGateway {
+  Future<XiCancelResult> cancelWithResult(String sessionId, String taskId);
+}
+
+abstract interface class XiFileStreamGateway {
+  Stream<Uint8List> downloadFileStream(String fileId);
+}
+
 /// 基于 Finme Backend `/v1/xi/*` 的默认实现。
-class HttpXiGateway implements XiGateway {
+class HttpXiGateway implements XiGateway, XiCancelGateway, XiFileStreamGateway {
   HttpXiGateway({ApiClient? api}) : _api = api ?? ApiClient.instance;
 
   final ApiClient _api;
@@ -196,14 +207,32 @@ class HttpXiGateway implements XiGateway {
 
   @override
   Future<void> cancelTask(String sessionId, {String? taskId}) async {
-    await _api.dio.post<void>(
+    await cancelWithResult(sessionId, taskId ?? '');
+  }
+
+  @override
+  Future<XiCancelResult> cancelWithResult(
+      String sessionId, String taskId) async {
+    final response = await _api.dio.post<Map<String, dynamic>>(
       '/v1/xi/sessions/$sessionId/cancel',
-      data: {if (taskId != null && taskId.isNotEmpty) 'task_id': taskId},
+      data: {if (taskId.isNotEmpty) 'task_id': taskId},
+    );
+    final data = response.data;
+    if (data == null || data['ok'] != true) {
+      throw Exception(data?['error'] ?? '停止任务失败');
+    }
+    final event = data['event'];
+    return (
+      event: event is Map
+          ? XiEvent.fromJson(Map<String, dynamic>.from(event))
+          : null,
+      cancelSent: data['cancel_sent'] as bool?,
     );
   }
 
   @override
-  Future<List<XiEvent>> listHistory(String sessionId, {int afterSeq = 0}) async {
+  Future<List<XiEvent>> listHistory(String sessionId,
+      {int afterSeq = 0}) async {
     final resp = await _api.dio.get<Map<String, dynamic>>(
       '/v1/xi/sessions/$sessionId/history',
       queryParameters: {'after_seq': afterSeq},
@@ -223,28 +252,30 @@ class HttpXiGateway implements XiGateway {
 
     Future<void> pump() async {
       try {
-        final pair = await _api.storage.loadTokens();
-        final token = pair?.accessToken ?? '';
+        final token = await _api.ensureFreshAccessToken();
+        if (closed) return;
+        if (token == null || token.isEmpty) throw Exception('请重新登录');
         final uri = Uri.parse(
           '${AppConfig.instance.apiBaseUrl}/v1/xi/sessions/$sessionId/events?after_seq=$afterSeq',
         );
         final req = http.Request('GET', uri)
           ..headers['Accept'] = 'text/event-stream'
           ..headers['Cache-Control'] = 'no-cache';
-        if (token.isNotEmpty) {
-          req.headers['Authorization'] = 'Bearer $token';
-        }
+        req.headers['Authorization'] = 'Bearer $token';
 
-        final streamed = await client.send(req);
+        final streamed =
+            await client.send(req).timeout(const Duration(seconds: 30));
+        if (closed) return;
         if (streamed.statusCode != 200) {
           throw Exception('SSE 连接失败 (${streamed.statusCode})');
         }
 
-        final lines =
-            streamed.stream.transform(utf8.decoder).transform(const LineSplitter());
+        final lines = streamed.stream
+            .transform(utf8.decoder)
+            .transform(const LineSplitter());
         final dataBuf = StringBuffer();
 
-        await for (final line in lines) {
+        await for (final line in lines.timeout(const Duration(seconds: 60))) {
           if (closed) break;
           if (line.isEmpty) {
             if (dataBuf.isNotEmpty) {
@@ -278,7 +309,7 @@ class HttpXiGateway implements XiGateway {
       }
     }
 
-    unawaited(pump());
+    controller.onListen = () => unawaited(pump());
     controller.onCancel = () {
       closed = true;
       client.close();
@@ -306,11 +337,33 @@ class HttpXiGateway implements XiGateway {
   }
 
   @override
-  Future<Uint8List> downloadFileBytes(String fileId) async {
-    final resp = await _api.dio.get<List<int>>(
-      '/v1/xi/files/$fileId',
-      options: Options(responseType: ResponseType.bytes),
+  Stream<Uint8List> downloadFileStream(String fileId) async* {
+    final response = await _api.dio.get<ResponseBody>(
+      '/v1/xi/files/${Uri.encodeComponent(fileId)}',
+      options: Options(responseType: ResponseType.stream),
     );
-    return Uint8List.fromList(resp.data ?? const []);
+    final body = response.data;
+    if (response.statusCode != 200 || body == null) {
+      throw Exception('文件下载失败');
+    }
+    final expected =
+        int.tryParse(response.headers.value('content-length') ?? '');
+    var received = 0;
+    await for (final chunk in body.stream) {
+      received += chunk.length;
+      yield chunk;
+    }
+    if (expected != null && received != expected) {
+      throw Exception('下载文件长度不符');
+    }
+  }
+
+  @override
+  Future<Uint8List> downloadFileBytes(String fileId) async {
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in downloadFileStream(fileId)) {
+      bytes.add(chunk);
+    }
+    return bytes.takeBytes();
   }
 }

@@ -12,11 +12,13 @@ class XiTurnCard extends StatefulWidget {
     required this.turn,
     this.onApprovePlan,
     this.onOpenArtifact,
+    this.onRetryArtifact,
   });
 
   final XiTaskTurn turn;
   final VoidCallback? onApprovePlan;
   final Future<void> Function(XiAttachment artifact)? onOpenArtifact;
+  final Future<void> Function(XiAttachment artifact)? onRetryArtifact;
 
   @override
   State<XiTurnCard> createState() => _XiTurnCardState();
@@ -28,9 +30,10 @@ class _XiTurnCardState extends State<XiTurnCard> {
   String? _openingFileId;
 
   Future<void> _handleOpenArtifact(XiAttachment att) async {
-    final cb = widget.onOpenArtifact;
+    final cb = att.failed ? widget.onRetryArtifact : widget.onOpenArtifact;
+    if (att.failed && !att.canRetry) return;
     if (cb == null || _openingFileId != null) return;
-    setState(() => _openingFileId = att.fileId);
+    setState(() => _openingFileId = att.failed ? att.retryId : att.fileId);
     try {
       await cb(att);
     } finally {
@@ -200,7 +203,7 @@ class _XiTurnCardState extends State<XiTurnCard> {
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  _toolsHeadline(t.tools),
+                                  _toolsHeadline(t),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppType.micro.copyWith(
@@ -227,17 +230,22 @@ class _XiTurnCardState extends State<XiTurnCard> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Icon(
-                                      !step.done
+                                      !step.done && t.isRunning
                                           ? Icons.sync_rounded
-                                          : step.ok
-                                              ? Icons.check_circle_outline_rounded
-                                              : Icons.error_outline_rounded,
+                                          : step.summary == '已停止'
+                                              ? Icons.stop_circle_outlined
+                                              : step.ok
+                                                  ? Icons
+                                                      .check_circle_outline_rounded
+                                                  : Icons.error_outline_rounded,
                                       size: 14,
-                                      color: !step.done
+                                      color: !step.done && t.isRunning
                                           ? AppColors.brand
-                                          : step.ok
-                                              ? AppColors.negative
-                                              : AppColors.danger,
+                                          : step.summary == '已停止'
+                                              ? AppColors.warning
+                                              : step.ok
+                                                  ? AppColors.negative
+                                                  : AppColors.danger,
                                     ),
                                     const SizedBox(width: 6),
                                     Expanded(
@@ -292,8 +300,15 @@ class _XiTurnCardState extends State<XiTurnCard> {
                       padding: const EdgeInsets.only(bottom: AppSpace.xs + 2),
                       child: _ArtifactTile(
                         artifact: att,
-                        opening: _openingFileId == att.fileId,
-                        onTap: () => _handleOpenArtifact(att),
+                        opening: _openingFileId ==
+                            (att.failed ? att.retryId : att.fileId),
+                        onTap: _openingFileId != null ||
+                                (att.failed
+                                    ? !att.canRetry ||
+                                        widget.onRetryArtifact == null
+                                    : widget.onOpenArtifact == null)
+                            ? null
+                            : () => _handleOpenArtifact(att),
                       ),
                     ),
                 ],
@@ -337,9 +352,13 @@ class _XiTurnCardState extends State<XiTurnCard> {
     );
   }
 
-  static String _toolsHeadline(List<XiToolStep> tools) {
+  static String _toolsHeadline(XiTaskTurn turn) {
+    final tools = turn.tools;
+    if (turn.status == XiTurnStatus.cancelled) {
+      return '工具调用已停止（共 ${tools.length} 步）';
+    }
     final running = tools.where((s) => !s.done).toList();
-    if (running.isNotEmpty) {
+    if (turn.isRunning && running.isNotEmpty) {
       final cur = running.last;
       return cur.detail.isEmpty
           ? '正在${cur.name}（共 ${tools.length} 步）'
@@ -358,7 +377,7 @@ class _ArtifactTile extends StatelessWidget {
 
   final XiAttachment artifact;
   final bool opening;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -403,39 +422,48 @@ class _ArtifactTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    _formatBytes(artifact.sizeBytes),
+                    artifact.failed
+                        ? '传送失败：${artifact.deliveryError.isEmpty ? '文件不可用' : artifact.deliveryError}'
+                        : _formatBytes(artifact.sizeBytes),
                     style: AppType.micro.copyWith(
-                      color: AppColors.textSecondary,
+                      color: artifact.failed
+                          ? AppColors.danger
+                          : AppColors.textSecondary,
                       fontFamilyFallback: AppType.numericFallback,
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: AppSpace.sm),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: AppColors.brand,
-                borderRadius: BorderRadius.circular(AppRadius.pill),
+            if (!artifact.failed || artifact.canRetry) ...[
+              const SizedBox(width: AppSpace.sm),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: onTap == null && !opening
+                      ? AppColors.textTertiary
+                      : AppColors.brand,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: opening
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        artifact.failed ? '重传' : '打开',
+                        style: AppType.micro.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
               ),
-              child: opening
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : Text(
-                      '打开',
-                      style: AppType.micro.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-            ),
+            ],
           ],
         ),
       ),

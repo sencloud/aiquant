@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../state/auth_state.dart';
 import '../../state/chat_state.dart';
+import '../../state/xi_state.dart';
 import '../../theme/app_theme.dart';
 import '../assistant/assistant_screen.dart';
 import '../my/my_screen.dart';
@@ -36,6 +38,13 @@ class _XiaiShellState extends State<XiaiShell> {
 
   void _select(int index) {
     if (_index == index) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_index == 0 || index == 0) {
+      context.read<XiState?>()?.setPageActive(
+            index == 0,
+            refresh: context.read<AuthState?>()?.isAuthenticated == true,
+          );
+    }
     // 「对话」页签只跟投资助理聊：伴侣会话（旧产品方向留下的）不能被选中。
     // 测试里 shell 可能没有 ChatState（用 chatPageBuilder 注入假页面），
     // 所以按可空类型读取。
@@ -65,7 +74,10 @@ class _XiaiShellState extends State<XiaiShell> {
         index: _index,
         children: [
           for (var i = 0; i < pages.length; i++)
-            TickerMode(enabled: i == _index, child: pages[i]),
+            ExcludeFocus(
+              excluding: i != _index,
+              child: TickerMode(enabled: i == _index, child: pages[i]),
+            ),
         ],
       ),
       bottomNavigationBar: _XiaiTabBar(

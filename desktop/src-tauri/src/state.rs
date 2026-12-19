@@ -123,14 +123,15 @@ impl AppState {
     {
         let next = {
             let mut guard = self.config.write().unwrap();
-            mutate(&mut guard);
-            guard.clone()
+            let mut next = guard.clone();
+            mutate(&mut next);
+            self.store.save(&next)?;
+            *guard = next.clone();
+            self.cursor_runner
+                .set_custom_path(next.cursor_cli_path.clone());
+            self.cursor_runner.set_api_key(next.cursor_api_key.clone());
+            next
         };
-        self.cursor_runner
-            .set_custom_path(next.cursor_cli_path.clone());
-        self.cursor_runner
-            .set_api_key(next.cursor_api_key.clone());
-        self.store.save(&next)?;
         self.emit_snapshot();
         Ok(next)
     }
@@ -143,14 +144,29 @@ impl AppState {
         self.emit_snapshot();
     }
 
-    pub fn register_task(&self, info: ActiveTaskInfo) -> CancellationToken {
+    pub fn register_task(&self, info: ActiveTaskInfo) -> Option<CancellationToken> {
         let token = CancellationToken::new();
         {
             let mut guard = self.active_tasks.write().unwrap();
+            if guard.contains_key(&info.task_id) {
+                return None;
+            }
             guard.insert(info.task_id.clone(), (info, token.clone()));
         }
         self.emit_snapshot();
-        token
+        Some(token)
+    }
+
+    pub fn task_refs(&self) -> Vec<crate::protocol::CancelTaskPayload> {
+        self.active_tasks
+            .read()
+            .unwrap()
+            .values()
+            .map(|(task, _)| crate::protocol::CancelTaskPayload {
+                task_id: task.task_id.clone(),
+                session_id: task.session_id.clone(),
+            })
+            .collect()
     }
 
     pub fn finish_task(&self, task_id: &str) {
@@ -165,40 +181,20 @@ impl AppState {
         self.cancel_task_or_session(task_id, "")
     }
 
-    /// 优先按 `task_id` 取消任务；若未命中（例如重连/状态漂移）且传入了 `session_id`，
-    /// 则按会话取消该会话下全部运行中的任务，确保子进程彻底终止不残留。
+    /// 旧任务的停止指令不得扩大到同一会话的新任务。
     pub fn cancel_task_or_session(&self, task_id: &str, session_id: &str) -> bool {
-        let targets: Vec<(String, CancellationToken)> = {
-            let guard = self.active_tasks.read().unwrap();
-            if !task_id.is_empty() {
-                if let Some((_, tok)) = guard.get(task_id) {
-                    vec![(task_id.to_string(), tok.clone())]
-                } else if !session_id.is_empty() {
-                    guard
-                        .iter()
-                        .filter(|(_, (info, _))| info.session_id == session_id)
-                        .map(|(id, (_, tok))| (id.clone(), tok.clone()))
-                        .collect()
-                } else {
-                    Vec::new()
-                }
-            } else if !session_id.is_empty() {
-                guard
-                    .iter()
-                    .filter(|(_, (info, _))| info.session_id == session_id)
-                    .map(|(id, (_, tok))| (id.clone(), tok.clone()))
-                    .collect()
-            } else {
-                Vec::new()
-            }
-        };
-        if targets.is_empty() {
+        let token = self
+            .active_tasks
+            .read()
+            .unwrap()
+            .get(task_id)
+            .filter(|(task, _)| session_id.is_empty() || task.session_id == session_id)
+            .map(|(_, tok)| tok.clone());
+        let Some(token) = token else {
             return false;
-        }
-        for (id, tok) in targets {
-            tok.cancel();
-            self.push_activity("warn", "已请求停止任务", &id, Some(id.clone()));
-        }
+        };
+        token.cancel();
+        self.push_activity("warn", "已请求停止任务", task_id, Some(task_id.into()));
         true
     }
 
@@ -251,7 +247,8 @@ impl AppState {
     }
 
     pub fn trigger_reconnect(&self) {
-        self.reconnect_notify.notify_waiters();
+        // 只有一个 WS 消费者。即使它正在探测 CLI，也要保留一次待刷新通知。
+        self.reconnect_notify.notify_one();
     }
 
     fn emit_snapshot(&self) {
